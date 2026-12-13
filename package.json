@@ -1,0 +1,31 @@
+{
+  "name": "midnight-memories",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node --test tests/browser.mjs",
+    "build": "npm run check && vite build",
+    "build:demo": "vite build --mode demo",
+    "build:pages": "vite build --mode pages",
+    "build:personal": "vite build --mode personal",
+    "preview:worker": "npm run build:demo && wrangler preview --name demo",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/cormorant-garamond": "5.3.1",
+    "@fontsource/dm-sans": "5.3.1",
+    "gsap": "3.15.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "playwright": "1.66.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "wrangler": "4.173.1"
+  }
+}

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${VPS_TARGET:?Set VPS_TARGET to a verified SSH alias}"
+[[ $VPS_TARGET =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || exit 2
+
+project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+release_id="$(date -u +%Y%m%d%H%M%S)-$$"
+remote_root="/var/www/christmas-tree-memory"
+remote_release="${remote_root}/releases/${release_id}"
+
+cd "$project_root"
+npm run build:demo
+test -s dist/index.html
+test -d dist/assets
+test -z "$(find dist -type l -print -quit)"
+ssh "$VPS_TARGET" "set -eu
+  test \"\$(realpath -e '$remote_root/releases')\" = '$remote_root/releases'
+  mkdir '$remote_release'"
+rsync -rt --exclude '/_headers' dist/ "$VPS_TARGET:$remote_release/"
+
+ssh "$VPS_TARGET" bash -se -- "$remote_root" "$remote_release" <<'REMOTE'
+cd "$1"
+test -s "$2/index.html"
+if [[ -L current ]]; then
+  previous="$(realpath -e current)"
+  [[ $previous == "$1/releases/"* ]] || exit 1
+  printf 'Previous release: %s\n' "$previous"
+elif [[ -e current ]]; then
+  exit 1
+fi
+sudo -n nginx -t
+ln -s "$2" "current.next-$$"
+mv -Tf "current.next-$$" current
+printf 'Active release: %s\n' "$2"
+REMOTE

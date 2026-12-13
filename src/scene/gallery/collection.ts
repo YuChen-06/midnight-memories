@@ -1,0 +1,112 @@
+import { Group, MathUtils, Vector3, type Mesh, type PerspectiveCamera } from 'three'
+import { gsap } from 'gsap'
+import type { Memory, MemoryGroup } from '../../content/manifest'
+import type { createOrnaments } from '../ornaments/ornaments'
+
+export function createCollection(
+  camera: PerspectiveCamera,
+  ornaments: ReturnType<typeof createOrnaments>,
+  pulse: { value: number },
+  pulseOrigin: Vector3,
+) {
+  const arc = new Group()
+  camera.add(arc)
+  const origin = new Vector3()
+  const cards: Mesh[] = []
+  const progress = { value: 0 }
+  const decoration = { amount: 1 }
+  let mounted: Mesh | undefined
+  let transition: gsap.core.Timeline | undefined
+
+  function clear() {
+    for (const card of cards) gsap.killTweensOf(card.userData)
+    arc.clear()
+    cards.length = 0
+    ornaments.release()
+  }
+
+  function mount(memories: Memory[], marker: Mesh) {
+    pulseOrigin.copy(marker.position)
+    camera.worldToLocal(origin.copy(marker.position))
+    for (const memory of memories) {
+      const frame = ornaments.photo(memory)
+      frame.userData.zoom = 1
+      cards.push(frame)
+      arc.add(frame)
+    }
+  }
+
+  function show(marker: Mesh | undefined, memories: Memory[], reduced: boolean, settled: () => void) {
+    transition?.kill()
+    const replacing = mounted !== marker || cards[0]?.userData.memory !== memories[0]
+    const fold = replacing ? progress.value * .53 : 0
+    transition = gsap.timeline({
+      paused: true,
+      onUpdate: layout,
+      onComplete: () => {
+        transition = undefined
+        settled()
+      },
+    })
+    transition.to(decoration, { amount: marker ? 0 : 1, duration: .43, ease: 'power2.inOut' }, 0)
+    if (replacing) {
+      transition.to(progress, { value: 0, duration: fold, ease: 'none' }, 0)
+        .to(pulse, { value: 0, duration: fold }, 0)
+        .call(() => {
+          clear()
+          mounted = marker
+          if (marker) mount(memories, marker)
+        }, [], fold)
+    }
+    if (marker) {
+      const duration = replacing ? 1.08 : 1.08 * (1 - progress.value)
+      transition.to(progress, { value: 1, duration, ease: 'none' }, fold)
+        .to(pulse, { value: 1, duration: .28 }, fold)
+        .to(pulse, { value: 0, duration: .42 }, fold + .28)
+    } else if (!replacing) transition.to(pulse, { value: 0, duration: .2 }, 0)
+    if (reduced) transition.progress(1)
+    else transition.play()
+  }
+
+  function layout() {
+    if (!cards.length) return
+    const span = 2 * Math.tan(MathUtils.degToRad(camera.fov / 2))
+    const step = Math.min(span * .244, span * camera.aspect * .92 / cards.length)
+    for (let index = 0; index < cards.length; index++) {
+      const frame = cards[index]
+      const offset = index - (cards.length - 1) / 2
+      const ratio = offset * 2 / cards.length
+      const distance = 4 + ratio * ratio * 1.2
+      const start = -distance / origin.z
+      const phase = MathUtils.clamp(progress.value * 1.36 - .36 * index / Math.max(1, cards.length - 1), 0, 1)
+      const move = MathUtils.smootherstep(phase, 0, 1)
+      const width = step * distance * .87 * MathUtils.smoothstep(phase, 0, .8) * frame.userData.zoom
+      frame.position.set(
+        MathUtils.lerp(origin.x * start, step * offset * distance, move),
+        MathUtils.lerp(origin.y * start, span * distance * (ratio ** 2 * .15 - .15), move),
+        -distance,
+      )
+      frame.scale.set(width, width * 1.17, width)
+      frame.rotation.set(0, -ratio * .28, MathUtils.lerp(-.48, ratio * .1, move))
+    }
+  }
+
+  function hover(selected: Mesh | undefined, animate: boolean) {
+    for (const card of cards) {
+      if (card !== selected && card.userData.zoom === 1 && !gsap.isTweening(card.userData)) continue
+      gsap.to(card.userData, {
+        zoom: card === selected ? 1.15 : 1,
+        duration: animate ? .24 : 0, overwrite: true, onUpdate: layout,
+      })
+    }
+  }
+  return {
+    cards, show, layout, hover, decoration,
+    get group(): MemoryGroup | undefined { return mounted?.userData.group },
+    get transition() { return transition },
+    dispose() {
+      transition?.kill()
+      clear()
+    },
+  }
+}

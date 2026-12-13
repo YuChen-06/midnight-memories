@@ -1,0 +1,164 @@
+import {
+  CanvasTexture, CatmullRomCurve3, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Texture,
+  TubeGeometry, Vector3, type PerspectiveCamera,
+} from 'three'
+import type { Manifest, Memory, MemoryGroup } from '../../content/manifest'
+import { iconPath } from '../../content/icons.ts'
+
+interface Thumbnail {
+  material: MeshBasicMaterial
+  pending?: HTMLImageElement
+}
+
+export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
+  const root = new Group()
+  const plane = new PlaneGeometry()
+  const paper = new MeshBasicMaterial({ color: 0xfff9e9 })
+  const gold = new MeshBasicMaterial({ color: 0xffcd6d })
+  const textures = new Map<string, Thumbnail>()
+  const featured = manifest.memories.filter(memory => memory.featured)
+  const retained = new Set(featured.map(memory => memory.thumbnail))
+
+  function thumbnail(url: string) {
+    let entry = textures.get(url)
+    if (!entry) {
+      entry = { material: new MeshBasicMaterial({ color: 0x163755 }) }
+      textures.set(url, entry)
+    }
+    const { material } = entry
+    if (entry.pending || material.map) return material
+    const image = new Image()
+    entry.pending = image
+    image.crossOrigin = 'anonymous'
+    image.decoding = 'async'
+    image.onload = image.onerror = event => {
+      if (entry.pending !== image) return
+      image.onload = image.onerror = null
+      entry.pending = undefined
+      if (typeof event === 'string' || event.type !== 'load') return
+      material.map = new Texture(image)
+      material.map.colorSpace = SRGBColorSpace
+      material.map.needsUpdate = true
+      material.color.set(0xffffff)
+      material.needsUpdate = true
+    }
+    image.src = url
+    return material
+  }
+
+  function photo(memory: Memory) {
+    const material = thumbnail(memory.thumbnail)
+    const frame = new Mesh(plane, paper)
+    frame.scale.y = 1.17
+    const image = new Mesh(plane, material)
+    image.scale.set(.88, .88 / 1.17, 1)
+    image.position.set(0, .063, .01)
+    frame.add(image)
+    frame.userData.memory = memory
+    return frame
+  }
+
+  function release() {
+    for (const [url, entry] of textures) {
+      if (retained.has(url)) continue
+      if (entry.pending) {
+        entry.pending.onload = entry.pending.onerror = null
+        entry.pending.removeAttribute('src')
+        entry.pending = undefined
+      }
+      entry.material.map?.dispose()
+      entry.material.dispose()
+      textures.delete(url)
+    }
+  }
+
+  function dispose() {
+    retained.clear()
+    release()
+  }
+
+  function marker(group: MemoryGroup) {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 192
+    const context = canvas.getContext('2d')!
+    context.translate(96, 96)
+    context.beginPath()
+    context.arc(0, 0, 76, 0, Math.PI * 2)
+    context.fillStyle = '#072338'
+    context.shadowColor = '#ffc34f'
+    context.shadowBlur = 16
+    context.fill()
+    context.strokeStyle = '#ffdb8d'
+    context.lineWidth = 6
+    context.stroke()
+    context.shadowBlur = 0
+    context.scale(4.2, 4.2)
+    context.translate(-12, -12)
+    context.lineWidth = 1.75
+    context.lineJoin = context.lineCap = 'round'
+    context.stroke(new Path2D(iconPath(group.icon)))
+    const map = new CanvasTexture(canvas)
+    map.colorSpace = SRGBColorSpace
+    const badge = new Mesh(plane, new MeshBasicMaterial({ map, transparent: true, depthWrite: false, depthTest: false }))
+    badge.renderOrder = 3
+    badge.userData.group = group
+    return badge
+  }
+
+  const markers = manifest.groups.map((group, index) => {
+    const badge = marker(group)
+    const ratio = index / Math.max(1, manifest.groups.length - 1)
+    const fraction = .077 + .817 * ratio - .08 * Math.exp(-((ratio - .55) ** 2) / .04)
+    badge.position.copy(path.getPoint(fraction))
+    root.add(badge)
+    return badge
+  })
+  const anchors = [.135, .265, .333, .407, .537, .58, .632, .678, .814, .949]
+  const ornaments = featured.map((memory, index) => {
+    const slot = index * (anchors.length - 1) / Math.max(1, featured.length - 1)
+    const start = Math.floor(slot)
+    const fraction = anchors[start] + (anchors[Math.ceil(slot)] - anchors[start]) * (slot - start)
+    const hanger = new Group()
+    hanger.position.copy(path.getPoint(fraction))
+    const offset = hanger.position.clone().setY(0).normalize().multiplyScalar(.82)
+    const frame = photo(memory)
+    const clasp = new Mesh(plane, gold)
+    const length = .21 + .16 * (.5 + .5 * Math.cos(index * 4))
+    offset.y = -length
+    const cord = new CatmullRomCurve3([new Vector3(), offset.clone().multiplyScalar(.54)
+      .setY(-length * .25), offset])
+    const thread = new Mesh(new TubeGeometry(cord, 12, .007, 5), gold)
+    clasp.scale.set(.075, .105, 1)
+    clasp.position.z = .035
+    const pendulum = new Group()
+    pendulum.position.copy(offset)
+    frame.position.y = -.425
+    frame.scale.multiplyScalar(.75)
+    pendulum.add(frame, clasp)
+    hanger.add(thread, pendulum)
+    root.add(hanger)
+    return { hanger, frame, pendulum }
+  })
+  const direction = new Vector3()
+  const hits = [...markers, ...ornaments.map(item => item.frame)]
+
+  function update(camera: PerspectiveCamera, time: number, hovered: Mesh | undefined, active?: MemoryGroup) {
+    camera.getWorldDirection(direction)
+    for (const badge of markers) {
+      const selected = active === badge.userData.group
+      badge.material.depthTest = !!active
+      badge.quaternion.copy(camera.quaternion)
+      badge.scale.setScalar(selected ? .62 : hovered === badge ? .56 : .46)
+      badge.material.color.setScalar(selected || hovered === badge ? 2.4 : 1)
+      badge.material.opacity = active && !selected ? 0 : 1
+    }
+    ornaments.forEach(({ hanger, frame, pendulum }, index) => {
+      hanger.visible = !active
+      pendulum.quaternion.copy(camera.quaternion)
+      pendulum.rotateZ(.17 * Math.cos(2.45 * index) + .036 * Math.sin(time * .73 + index))
+      const depth = direction.dot(hanger.position)
+      pendulum.scale.setScalar(frame === hovered ? 1.16 : Math.max(.68, 1 - Math.max(0, depth) * .15))
+    })
+  }
+  return { root, photo, markers, hits, update, release, dispose }
+}

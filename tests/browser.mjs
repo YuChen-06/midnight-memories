@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { chromium } from 'playwright'
+import { build, preview } from 'vite'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+test('Pages production build in Chromium', async context => {
+  const outDir = await mkdtemp(join(tmpdir(), 'tree-pages-'))
+  const config = { mode: 'pages', build: { outDir }, logLevel: 'error' }
+  context.after(() => rm(outDir, { recursive: true, force: true }))
+  await build(config)
+  const server = await preview({ ...config, preview: { host: '127.0.0.1', port: 0 } })
+  context.after(() => server.close())
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH })
+  context.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: .5 })
+  const url = server.resolvedUrls.local[0]
+  const errors = []
+  const requests = new Set()
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
+  page.on('response', response => {
+    if (response.status() >= 400) errors.push(response.url())
+    requests.add(response.url())
+  })
+  const button = name => page.getByRole('button', { name, exact: true })
+  const viewer = page.locator('#viewer')
+  const skip = page.locator('#skip')
+  const active = page.locator('nav [aria-pressed=true]')
+  const ready = () => page.locator('main:not(.arriving) nav button').first().waitFor()
+  const frame = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+
+  await context.test('intro finishes naturally and can be skipped', async () => {
+    await page.goto(url)
+    await skip.waitFor()
+    await ready()
+    assert.equal(await skip.isVisible(), false)
+    assert.equal(await page.locator('#fallback').isVisible(), false)
+    assert.equal(await page.locator('canvas').count(), 1)
+    assert.equal(await page.title(), 'Christmas Tree Memory — A Little Christmas World')
+    assert.equal([...requests].filter(path => path.endsWith('-sm.webp')).length, 10)
+    assert.ok(requests.has(url + 'star.svg') && requests.has(url + 'midnight.webp'))
+    await page.reload()
+    await skip.click()
+    await ready()
+    assert.equal(await skip.isVisible(), false)
+  })
+
+  await context.test('rapid switching, toggle, dialog during opening and focus', async () => {
+    await button('First Snow').click()
+    await button('First Snow').click()
+    assert.equal(await active.count(), 0)
+    await page.locator('nav button').evaluateAll(buttons => {
+      for (const index of [1, 2, 1, 1, 4, 0]) buttons[index].click()
+    })
+    assert.equal(await active.textContent(), 'First Snow')
+    await button('Open photo').click()
+    assert.equal(await page.locator('#title').textContent(), 'The Porch Light')
+    await page.keyboard.press('Escape')
+    await viewer.waitFor({ state: 'hidden' })
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'open')
+    assert.equal(await active.textContent(), 'First Snow')
+    await button('Back to tree').click()
+    assert.equal(await active.count(), 0)
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'First Snow')
+  })
+
+  await context.test('reduced motion, ribbon picking, on-demand loading and drag threshold', async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    requests.clear()
+    await page.reload({ waitUntil: 'networkidle' })
+    await ready()
+    assert.equal(await skip.isVisible(), false)
+    const photos = () => [...requests].filter(path => path.includes('/demo/'))
+    assert.equal(photos().length, 10)
+    assert.ok(photos().every(path => path.endsWith('-sm.webp')))
+    await frame()
+    await page.mouse.click(730, 170)
+    assert.equal(await active.textContent(), 'First Snow')
+    await page.waitForFunction(() => performance.getEntriesByType('resource')
+      .filter(entry => entry.name.endsWith('-sm.webp')).length === 18)
+    assert.ok(photos().every(path => path.endsWith('-sm.webp')))
+    await frame()
+    await page.mouse.click(121, 474)
+    await viewer.waitFor()
+    await page.locator('#photo').evaluate(image => image.decode())
+    assert.ok(requests.has(url + 'demo/01.webp'))
+    await page.keyboard.press('ArrowLeft')
+    assert.equal(await page.locator('#count').textContent(), '10 / 10')
+    await button('Next memory').click()
+    assert.equal(await page.locator('#count').textContent(), '1 / 10')
+    await button('Close memory').click()
+    await page.keyboard.press('Escape')
+    assert.equal(await active.count(), 0)
+    await frame()
+    await page.mouse.click(861, 270)
+    await viewer.waitFor()
+    await page.keyboard.press('Escape')
+    await page.mouse.move(861, 270)
+    await page.mouse.down()
+    await page.mouse.move(640, 340)
+    await page.mouse.move(861, 270)
+    await page.mouse.up()
+    assert.equal(await viewer.isVisible(), false)
+    assert.ok([...requests].every(path => path.startsWith(url)))
+  })
+
+  await context.test('a preload failure reloads only once per entry', async () => {
+    const preload = () => page.evaluate(() => window.dispatchEvent(new Event('vite:preloadError', { cancelable: true })))
+    await Promise.all([page.waitForEvent('domcontentloaded'), preload()])
+    await ready()
+    assert.equal(await preload(), true)
+  })
+  assert.deepEqual(errors, [])
+})

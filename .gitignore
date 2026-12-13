@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-personal/
+.env*
+.dev.vars*
+.wrangler/
+*.pem
+*.key
+*.p12
+*.local.*
+private/
+.DS_Store
+*.log

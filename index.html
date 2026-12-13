@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#040b19" />
+    <link rel="icon" href="%BASE_URL%star.svg" />
+    <title>Christmas Tree Memory — A Little Christmas World</title>
+  </head>
+  <body>
+    <main class="arriving">
+      <button id="skip" hidden>Skip Intro <span data-icon="next"></span></button>
+      <canvas tabindex="-1" aria-label="A Christmas tree of glowing particles. Select a photo or explore a collection below."></canvas>
+      <header>
+        <div class="brand">
+          <img src="%BASE_URL%star.svg" alt="" width="51" height="61" />
+          <div>
+            <h1>Christmas Tree Memory</h1>
+            <p>A Little Christmas World</p>
+          </div>
+        </div>
+        <div class="tools">
+          <button id="motion" class="circle" aria-label="Pause motion" data-icon="pause"></button>
+          <button id="help" class="circle" aria-label="How to explore" data-icon="help"></button>
+          <button id="fullscreen" class="circle" aria-label="Enter fullscreen" data-icon="expand"></button>
+        </div>
+      </header>
+      <footer>
+        <section id="collection" hidden aria-label="Open collection">
+          <button id="back"><span data-icon="back"></span>Back to tree</button>
+          <strong id="group-title" aria-live="polite"></strong>
+          <button id="page-prev" class="circle" data-icon="previous" aria-label="Previous page"></button>
+          <button id="open">Open photo</button>
+          <button id="page-next" class="circle" data-icon="next" aria-label="Next page"></button>
+        </section>
+        <nav aria-label="Memory collections"></nav>
+        <div class="hints">
+          <span data-icon="drag"></span> Drag to rotate
+          <i></i><span data-icon="mouse"></span> Scroll to zoom
+          <i></i><span data-icon="pointer"></span> Click a photo
+        </div>
+      </footer>
+      <div id="tip" role="tooltip" hidden></div>
+      <section id="fallback" hidden role="status"></section>
+    </main>
+    <dialog id="instructions" aria-labelledby="guide-title">
+      <button class="close circle" data-icon="close" aria-label="Close"></button>
+      <img src="%BASE_URL%star.svg" alt="" width="48" />
+      <h2 id="guide-title">Explore the tree</h2>
+      <p>Drag to turn the tree and scroll to move closer. Select a hanging photo to read its story.</p>
+      <p>Choose a gold symbol or a collection below to unfold its memories. Choose the same collection again to return to the tree.</p>
+      <p>Use the arrow keys to turn the pages of a memory. Press Escape to go back.</p>
+    </dialog>
+    <dialog id="viewer" aria-labelledby="title">
+      <button class="close circle" data-icon="close" aria-label="Close memory"></button>
+      <div class="print">
+        <img id="photo" alt="" crossorigin="anonymous" />
+        <div id="unavailable" hidden>Image unavailable</div>
+      </div>
+      <article>
+        <div aria-live="polite">
+          <time></time>
+          <h2 id="title"></h2>
+          <p id="note"></p>
+        </div>
+        <div class="paging">
+          <button class="circle" id="previous" data-icon="previous" aria-label="Previous memory"></button>
+          <span id="count"></span>
+          <button class="circle" id="next" data-icon="next" aria-label="Next memory"></button>
+        </div>
+      </article>
+    </dialog>
+    <noscript>Enable JavaScript to explore Christmas Tree Memory.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

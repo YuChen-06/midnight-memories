@@ -1,0 +1,50 @@
+# Christmas Tree Memory references
+
+These five source revisions informed the implementation. No project was vendored. Performance claims from upstream projects have not been independently benchmarked.
+
+## Release engineering references
+
+- [Vite build](https://vite.dev/guide/build.html) and [static deployment](https://vite.dev/guide/static-deploy.html) informed Rolldown chunk grouping, preload error handling and the repository base.
+- [Three.js Texture](https://threejs.org/docs/pages/Texture.html) informed upload and disposal of decoded thumbnails.
+- [Cloudflare Static Assets](https://developers.cloudflare.com/workers/static-assets/), [headers](https://developers.cloudflare.com/workers/static-assets/headers/) and [version skew](https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/) informed cache rules and checks for missing chunks.
+- [Workers Previews](https://developers.cloudflare.com/workers/previews/get-started/), [custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) and [rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) informed the deployment guide.
+- [GitHub CLI repository creation](https://cli.github.com/manual/gh_repo_create) covers publishing an existing local checkout.
+
+## Timo8848/gesture-Christmas_tree-3d_with_photo
+
+Commit `d5e6ebfe8409161fa7d8ba7cbac501151a5f5b61`
+
+- [js/photos.js](https://github.com/Timo8848/gesture-Christmas_tree-3d_with_photo/blob/d5e6ebfe8409161fa7d8ba7cbac501151a5f5b61/js/photos.js#L94-L159) groups an aspect-correct image plane with a frame. `updatePhotoLayout` spaces cards vertically, adding a golden-angle offset to a tapered spiral. Keep the grouped cards and angular spacing. Set clearance from the seeded boughs so the ribbon stays visible.
+- [js/tree.js](https://github.com/Timo8848/gesture-Christmas_tree-3d_with_photo/blob/d5e6ebfe8409161fa7d8ba7cbac501151a5f5b61/js/tree.js#L59-L100) batches repeated decorations by geometry and material. [js/particle.js](https://github.com/Timo8848/gesture-Christmas_tree-3d_with_photo/blob/d5e6ebfe8409161fa7d8ba7cbac501151a5f5b61/js/particle.js#L125-L150) writes transforms per instance and flags each batch once per frame. Reserve instancing for repeated solid ornaments. Keep foliage in `THREE.Points` to avoid per-needle matrix updates.
+- [js/scene.js](https://github.com/Timo8848/gesture-Christmas_tree-3d_with_photo/blob/d5e6ebfe8409161fa7d8ba7cbac501151a5f5b61/js/scene.js#L26-L100) caps pixel ratio and configures damped `OrbitControls` with zoom limits. We use our own bounds, pause automatic rotation during drags and lock the camera during GSAP card transitions.
+
+## moleculemmeng020425/christmas-tree
+
+Commit `78cc4e7181a2ef5f5a9e8d646fd980d87636f74e`
+
+[src/App.tsx](https://github.com/moleculemmeng020425/christmas-tree/blob/78cc4e7181a2ef5f5a9e8d646fd980d87636f74e/src/App.tsx#L383-L420) composes foliage, photo ornaments, decorations, lights and a star in React Three Fiber, then applies thresholded bloom and a vignette. Its [foliage shader](https://github.com/moleculemmeng020425/christmas-tree/blob/78cc4e7181a2ef5f5a9e8d646fd980d87636f74e/src/App.tsx#L58-L123) draws round, depth-scaled points and blends scattered positions toward random cone targets.
+
+Keep the separate visual layers and point-size variation in plain Three.js. Use seeded boughs for a repeatable silhouette. Keep glow concentrated on lights so bright photo details remain legible.
+
+## zpyztech/particle-cinema
+
+Commit `97c13396429483dc966f0c12d17b0374d4f8c71d`
+
+[src/scenes/ChristmasScene.js](https://github.com/zpyztech/particle-cinema/blob/97c13396429483dc966f0c12d17b0374d4f8c71d/src/scenes/ChristmasScene.js#L826-L882) delegates updates and disposal to world, tree, snowfall and deer modules. Its [click effect](https://github.com/zpyztech/particle-cinema/blob/97c13396429483dc966f0c12d17b0374d4f8c71d/src/scenes/ChristmasScene.js#L298-L360) reuses slots in a sparkle buffer and spawns bursts at a fixed distance along the pointer ray.
+
+The demo uses one render loop. Selection reuses the existing point attributes and centers a GPU pulse at the marker's world position.
+
+## DavidHDev/canvas-ui
+
+Commit `004b8332a4cc63b49a0d56c62a5f34e1245c75ee`
+
+[src/lib/ParticleReveal/ParticleRevealVanilla.ts](https://github.com/DavidHDev/canvas-ui/blob/004b8332a4cc63b49a0d56c62a5f34e1245c75ee/src/lib/ParticleReveal/ParticleRevealVanilla.ts#L121-L139) feathers a circular reveal around the pointer. Its [animation loop](https://github.com/DavidHDev/canvas-ui/blob/004b8332a4cc63b49a0d56c62a5f34e1245c75ee/src/lib/ParticleReveal/ParticleRevealVanilla.ts#L404-L432) bypasses smoothing for reduced motion.
+
+We use immediate reveals under reduced motion, animate hover on the existing meshes, and keep the full photo and controls in the DOM dialog.
+
+## DavidHDev/react-bits
+
+Commit `c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3`
+
+- [src/ts-default/Animations/Ribbons/Ribbons.tsx](https://github.com/DavidHDev/react-bits/blob/c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3/src/ts-default/Animations/Ribbons/Ribbons.tsx#L421-L448) varies strip width along a pointer trail. Apply the width profile to our custom flat ribbon along its tree spiral. Skip the cursor tracking and separate WebGL renderer.
+- [src/ts-default/Components/SpotlightCard/SpotlightCard.tsx](https://github.com/DavidHDev/react-bits/blob/c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3/src/ts-default/Components/SpotlightCard/SpotlightCard.tsx#L144-L197) centers a radial highlight on a focused child or follows the pointer. Give dialog controls equivalent keyboard and pointer feedback while preserving a visible focus outline.
