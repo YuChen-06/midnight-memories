@@ -5,7 +5,7 @@ import {
   existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs'
 import { get } from 'node:https'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import missing from '../deploy/missing.js'
@@ -89,7 +89,7 @@ test('personal tar staging, atomic activation and rollback fail closed', context
     const result = spawnSync('bash', args, {
       cwd: scripts, encoding: 'utf8',
       env: {
-        PATH: `${directory}:/usr/bin:/bin`, ORIGIN: server, VPS_TARGET: 'test-alias',
+        PATH: `${directory}:${dirname(process.execPath)}:/usr/bin:/bin`, ORIGIN: server, VPS_TARGET: 'test-alias',
         VPS_HOSTNAME: host, VPS_OS_HOSTNAME: 'test-os', PERSONAL_HOSTNAME: personalHost, ...extra,
       },
     })
@@ -182,7 +182,7 @@ globalThis.fetch = async () => {
   const run = mapping => spawnSync('bash', ['deploy/cloudflare.sh'], {
     cwd: directory, encoding: 'utf8',
     env: {
-      PATH: `${directory}:/usr/bin:/bin`, ORIGIN: directory,
+      PATH: `${directory}:${dirname(process.execPath)}:/usr/bin:/bin`, ORIGIN: directory,
       PERSONAL_HOSTNAME: personalHost, MAPPING: mapping,
       NODE_OPTIONS: `--require=${directory}/fetch.cjs`,
     },
