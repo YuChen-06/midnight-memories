@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { imageMagick } from '../tools/imagemagick.mjs'
 
 function command(args, cwd) {
   return execFileSync('node', ['tools/personal-media.mjs', ...args], {
@@ -20,14 +21,15 @@ test('personal media preparation keeps proportions and creates a non-destructive
   const output = join(directory, 'media')
   const draft = join(directory, 'manifest.draft.ts')
   await mkdir(input)
-  execFileSync('magick', ['-size', '1920x960', 'xc:#9bc9d8', join(input, 'lake.png')], { cwd: directory })
-  execFileSync('magick', ['-size', '960x1920', 'xc:#d8b87a', join(input, 'portrait.png')], { cwd: directory })
+  const magick = imageMagick()
+  execFileSync(magick, ['-size', '1920x960', 'xc:#9bc9d8', join(input, 'lake.png')], { cwd: directory })
+  execFileSync(magick, ['-size', '960x1920', 'xc:#d8b87a', join(input, 'portrait.png')], { cwd: directory })
   const result = command(['prepare', '--input', input, '--output', output, '--draft', draft], process.cwd())
   assert.match(result, /Prepared 2 images/)
   const names = execFileSync('find', [output, '-type', 'f', '-printf', '%f\n'], { encoding: 'utf8' }).trim().split('\n')
   assert.equal(names.length, 6)
   const dimensions = suffix => names.filter(name => name.endsWith(suffix))
-    .map(name => execFileSync('magick', ['identify', '-format', '%wx%h', join(output, name)], { encoding: 'utf8' }))
+    .map(name => execFileSync(magick, [join(output, name), '-format', '%wx%h', 'info:'], { encoding: 'utf8' }))
   assert.deepEqual(dimensions('-thumb.webp').sort(), ['160x320', '320x160'])
   assert.deepEqual(dimensions('-medium.webp').sort(), ['480x960', '960x480'])
   assert.match(await readFile(draft, 'utf8'), /satisfies Manifest/)

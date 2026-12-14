@@ -12,6 +12,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
+import { imageMagick } from './imagemagick.mjs'
 
 const run = promisify(execFile)
 const imageExtensions = new Set(['.avif', '.heic', '.heif', '.jpeg', '.jpg', '.png', '.webp'])
@@ -63,10 +64,10 @@ async function digest(path) {
   return createHash('sha256').update(data).digest('hex').slice(0, 12)
 }
 
-async function convert(source, target, size, quality) {
+async function convert(command, source, target, size, quality) {
   if (await exists(target)) return
   const temporary = `${target}.tmp-${process.pid}.webp`
-  await run('magick', [source, '-auto-orient', '-strip', '-resize', `${size}x${size}>`, '-quality', String(quality), temporary])
+  await run(command, [source, '-auto-orient', '-strip', '-resize', `${size}x${size}>`, '-quality', String(quality), temporary])
   await rename(temporary, target)
 }
 
@@ -105,9 +106,9 @@ async function prepare(args) {
   const draft = resolve(option(args, '--draft', 'private/manifest.draft.ts'))
   if (!inputOption || !(await exists(input))) throw new Error('Input directory is required')
   if (!(await lstat(input)).isDirectory()) throw new Error('Input must be a directory')
-  await run('magick', ['-version'])
   const files = await walk(input)
   if (!files.length) throw new Error('No supported images found')
+  const command = imageMagick()
   await mkdir(output, { recursive: true })
   const items = []
   for (const source of files) {
@@ -118,9 +119,9 @@ async function prepare(args) {
       medium: `${name}-medium.webp`,
       image: `${name}-full.webp`,
     }
-    await convert(source, join(output, files.thumbnail), 320, 82)
-    await convert(source, join(output, files.medium), 960, 86)
-    await convert(source, join(output, files.image), 2400, 90)
+    await convert(command, source, join(output, files.thumbnail), 320, 82)
+    await convert(command, source, join(output, files.medium), 960, 86)
+    await convert(command, source, join(output, files.image), 2400, 90)
     const modified = await stat(source)
     items.push({
       id: `memory-${hash}`,
