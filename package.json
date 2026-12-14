@@ -15,6 +15,8 @@
     "build:sample": "vite build --mode sample",
     "preview:personal": "vite preview --mode personal",
     "preview:sample": "npm run build:sample && wrangler preview -c wrangler.sample.jsonc --name sample --ignore-base-config",
+    "personal:media": "node tools/personal-media.mjs",
+    "personal:check": "npm run build:personal && node tools/personal-media.mjs check",
     "deploy:personal": "bash deploy/cloudflare.sh",
     "preview:worker": "npm run build:demo && wrangler preview --name demo",
     "preview": "vite preview"

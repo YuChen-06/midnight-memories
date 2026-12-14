@@ -7,7 +7,8 @@ test('reject invalid group membership, duplicate IDs, invalid dates and missing 
   validateManifest(demo)
   const memory = demo.memories[0]
   for (const change of [{ groupId: 'unknown' }, { id: demo.memories[1].id }, { date: '2026-02-30' },
-    { thumbnail: '' }, { image: '' }, { medium: 'javascript:void(0)' }, { type: 'live-photo' }]) {
+    { thumbnail: '' }, { image: '' }, { medium: 'javascript:void(0)' }, { image: 'http://media.invalid/photo.jpg' },
+    { type: 'live-photo' }]) {
     assert.throws(() => validateManifest({ ...demo, memories: [{ ...memory, ...change }, ...demo.memories.slice(1)] }))
   }
   assert.throws(() => validateManifest({ ...demo, groups: [...demo.groups, demo.groups[0]] }))

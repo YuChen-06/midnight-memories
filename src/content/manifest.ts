@@ -38,7 +38,7 @@ function validMedia(source: string) {
   if (!source?.trim() || source !== source.trim() || source.startsWith('//') || source.includes('\\')) return false
   try {
     const url = new URL(source, 'https://local.invalid')
-    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password
+    return url.protocol === 'https:' && !url.username && !url.password
   } catch {
     return false
   }

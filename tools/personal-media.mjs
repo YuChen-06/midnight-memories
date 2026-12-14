@@ -1,0 +1,178 @@
+import { createHash } from 'node:crypto'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import {
+  access,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
+import { basename, dirname, extname, join, relative, resolve } from 'node:path'
+
+const run = promisify(execFile)
+const imageExtensions = new Set(['.avif', '.heic', '.heif', '.jpeg', '.jpg', '.png', '.webp'])
+
+function usage() {
+  console.error('Usage: npm run personal:media -- prepare --input <directory> [--output <directory>] [--draft <file>]')
+  console.error('       npm run personal:media -- check')
+  process.exitCode = 2
+}
+
+function option(args, name, fallback) {
+  const index = args.indexOf(name)
+  return index === -1 ? fallback : args[index + 1]
+}
+
+async function exists(path) {
+  try {
+    await access(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function walk(directory, root = directory) {
+  const entries = await readdir(directory, { withFileTypes: true })
+  const files = []
+  for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
+    const path = join(directory, entry.name)
+    const info = await lstat(path)
+    if (info.isSymbolicLink()) throw new Error(`Symbolic links are not allowed: ${relative(root, path)}`)
+    if (info.isDirectory()) files.push(...await walk(path, root))
+    else if (info.isFile() && imageExtensions.has(extname(entry.name).toLowerCase())) files.push(path)
+  }
+  return files
+}
+
+function slug(value) {
+  return value
+    .normalize('NFKD')
+    .replace(/[^\p{Letter}\p{Number}]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase()
+    .slice(0, 48) || 'memory'
+}
+
+async function digest(path) {
+  const data = await readFile(path)
+  return createHash('sha256').update(data).digest('hex').slice(0, 12)
+}
+
+async function convert(source, target, size, quality) {
+  if (await exists(target)) return
+  const temporary = `${target}.tmp-${process.pid}.webp`
+  await run('magick', [source, '-auto-orient', '-strip', '-resize', `${size}x${size}>`, '-quality', String(quality), temporary])
+  await rename(temporary, target)
+}
+
+function importName(index) {
+  return `image${index}`
+}
+
+function draftText(items, draftPath, output) {
+  const importRoot = relative(dirname(draftPath), output).replaceAll('\\', '/')
+  const manifestImport = relative(dirname(draftPath), resolve('src/content/manifest')).replaceAll('\\', '/')
+  const manifestSpecifier = manifestImport.startsWith('.') ? manifestImport : `./${manifestImport}`
+  const imports = items.flatMap((item, index) => [
+    `import ${importName(index)}Thumbnail from './${importRoot}/${item.files.thumbnail}'`,
+    `import ${importName(index)}Medium from './${importRoot}/${item.files.medium}'`,
+    `import ${importName(index)}Image from './${importRoot}/${item.files.image}'`,
+  ])
+  const memories = items.map((item, index) => `    {
+      id: '${item.id}',
+      groupId: 'imported',
+      title: '${item.title.replaceAll("'", "\\'")}',
+      date: '${item.date}',
+      note: '',
+      thumbnail: ${importName(index)}Thumbnail,
+      medium: ${importName(index)}Medium,
+      image: ${importName(index)}Image,
+      featured: ${index < 10},
+      type: 'image',
+    },`).join('\n')
+  return `import type { Manifest } from '${manifestSpecifier}'\n\n${imports.join('\n')}\n\nexport default {\n  groups: [{ id: 'imported', title: 'Imported memories', icon: 'snow' }],\n  memories: [\n${memories}\n  ],\n} satisfies Manifest\n`
+}
+
+async function prepare(args) {
+  const inputOption = option(args, '--input', '')
+  const input = resolve(inputOption)
+  const output = resolve(option(args, '--output', 'private/media'))
+  const draft = resolve(option(args, '--draft', 'private/manifest.draft.ts'))
+  if (!inputOption || !(await exists(input))) throw new Error('Input directory is required')
+  if (!(await lstat(input)).isDirectory()) throw new Error('Input must be a directory')
+  await run('magick', ['-version'])
+  const files = await walk(input)
+  if (!files.length) throw new Error('No supported images found')
+  await mkdir(output, { recursive: true })
+  const items = []
+  for (const source of files) {
+    const hash = await digest(source)
+    const name = `${slug(basename(source, extname(source)))}-${hash}`
+    const files = {
+      thumbnail: `${name}-thumb.webp`,
+      medium: `${name}-medium.webp`,
+      image: `${name}-full.webp`,
+    }
+    await convert(source, join(output, files.thumbnail), 320, 82)
+    await convert(source, join(output, files.medium), 960, 86)
+    await convert(source, join(output, files.image), 2400, 90)
+    const modified = await stat(source)
+    items.push({
+      id: `memory-${hash}`,
+      title: basename(source, extname(source)),
+      date: new Date(modified.mtimeMs).toISOString().slice(0, 10),
+      files,
+    })
+  }
+  if (await exists(draft)) throw new Error(`Draft already exists: ${draft}`)
+  await mkdir(dirname(draft), { recursive: true })
+  await writeFile(draft, draftText(items, draft, output), 'utf8')
+  console.log(`Prepared ${items.length} images`)
+  console.log(`Media output: ${output}`)
+  console.log(`Manifest draft: ${draft}`)
+}
+
+async function check() {
+  const root = resolve('private')
+  for (const path of ['private', 'private/config.ts', 'private/manifest.ts']) {
+    if (!(await exists(path))) throw new Error(`Missing ${path}`)
+  }
+  const entries = await walk(root, root)
+  const privateFiles = await readdir(root, { withFileTypes: true })
+  for (const entry of privateFiles) {
+    const info = await lstat(join(root, entry.name))
+    if (info.isSymbolicLink()) throw new Error(`Private symlink is not allowed: ${entry.name}`)
+  }
+  for (const file of entries) {
+    const suffix = extname(file).toLowerCase()
+    if (!imageExtensions.has(suffix)) continue
+    if (!(await stat(file)).size) throw new Error(`Empty private image: ${relative(process.cwd(), file)}`)
+  }
+  const config = await readFile('private/config.ts', 'utf8')
+  if (!/privateBuild\s*:\s*true/.test(config)) throw new Error('privateBuild must remain true')
+  if (/\bhttp:\/\//i.test(config)) throw new Error('Personal configuration must not use HTTP URLs')
+  const manifest = await readFile('private/manifest.ts', 'utf8')
+  if (/\bhttp:\/\//i.test(manifest)) throw new Error('Personal manifest must not use HTTP URLs')
+  for (const match of manifest.matchAll(/from\s+['"](\.[^'"]+)['"]/g)) {
+    if (!imageExtensions.has(extname(match[1]).toLowerCase())) continue
+    const source = resolve('private', match[1])
+    const info = await lstat(source).catch(() => undefined)
+    if (!info?.isFile() || info.isSymbolicLink()) throw new Error(`Missing private media import: ${match[1]}`)
+  }
+  console.log(`Checked ${entries.length} private image files`)
+}
+
+const [command, ...args] = process.argv.slice(2)
+try {
+  if (command === 'prepare') await prepare(args)
+  else if (command === 'check') await check()
+  else usage()
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error)
+  process.exitCode = 1
+}
