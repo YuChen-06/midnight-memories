@@ -1,4 +1,4 @@
-# Christmas Tree Memory — M1.5 and M2
+# Christmas Tree Memory — A Little Christmas World
 
 ## Experience
 
@@ -30,6 +30,15 @@ The public demo uses five collections, 50 synthetic memories and ten featured or
 - On controlled hosts, fingerprinted bundles and fonts cache for one year. HTML revalidates. Mutable media expires after one day. Missing JS must return 404 without an immutable policy.
 - Personal content is selected by a separate ignored manifest and is never included in the public build.
 
+## M2.1 and M3 acceptance
+
+- Public development and production builds exclude the private manifest, credentials, PIN and private images. The synthetic sample and personal build each have an independent output. A missing personal configuration must fail the build.
+- With the optional gate enabled, typing, tapping, Backspace and Reset work. Invalid input clears all six indicators. Only success starts the manifest and renderer requests. Reload locks again. Keep personal metadata generic and request no indexing. Anyone with frontend access can bypass this UX.
+- Hover the cream envelope for a glow. Open it from the tree or toolbar. The orbit pauses, the camera moves toward the hanging seal and the paper unfolds into an editable invitation. Skip or Escape works during animation. Repeated activation must leave one dialog. Closing restores the previous camera, group, page and focus. Reduced motion goes straight to the paper.
+- Opening the optional player loads its controls. Explicit Play starts the first track request. Pause, seek, volume, mute and repeat remain independent of the scene. Display loading, playback and recoverable failure states. Use original audio in the demo.
+- Preserve landscape and portrait proportions. Prefer a supplied medium image in the viewer. Allow full resolution on request. Missing files and CORS errors must leave the controls usable. A Live Photo offers manual muted video playback and a still fallback. Never request video on arrival.
+- Require separate verified hostnames for personal Cloudflare and Nginx deployments. Verify a single artifact across both platforms. Keep the public demo independent and provide rollback on both targets.
+
 ## Boundaries
 
-Desktop Chrome is the primary target. Mobile-specific tuning, real media, letter, live playback, optional music and optional PIN entry are deferred. The local demo has no backend, account system, analytics or hand tracking. There is no FPS target or measured hardware claim.
+Desktop Chrome is the primary target. Physical mobile validation, Apple-specific Live Photo playback and real personal content remain pending. There is no backend, account system, analytics or hand tracking. There is no measured hardware claim.

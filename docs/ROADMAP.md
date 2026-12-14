@@ -1,28 +1,41 @@
 # Roadmap
 
-## M1 — Interactive tree
+## M1 — Interactive tree · complete
 
 The local milestone covers the particle tree, star, ribbon, ornaments, grouped browsing, DOM reader, synthetic content and separate build selection. Keep desktop interaction and visual checks in the release workflow.
 
-## M1.5 — Polish
+## M1.5 — Polish · complete
 
 - Add the cinematic entrance, visible Skip Intro action and reduced-motion path.
 - Keep collection controls as memory categories with toggle, direct switching, Back to tree and Escape behavior.
 - Keep one WebGL renderer and one interruptible GSAP collection timeline.
 - Verify Pages subpath assets, browser interaction coverage and media loading behavior.
 
-## M2 — Release engineering
+## M2 — Release engineering · complete
 
 - Publish the synthetic demo through GitHub Pages and a Cloudflare Workers Static Assets preview.
 - Keep HTML revalidation, immutable fingerprinted assets and short-lived mutable media caching.
 - Prepare the isolated VPS release layout without changing an existing site.
 
-## Later work
+## M2.1 — Audit and hardening · complete
 
-- Reserve `scene/ornaments/LetterOrnament` for the envelope pick target and `features/letter` for the invitation. Reuse the reader's camera lock and focus restoration.
-- Reserve `features/music/MusicPlayer` for native HTML Audio with `preload="none"`. Load the track on explicit play. Provide pause, volume, loop, track title and optional mute independently of the scene.
-- Reserve `features/soft-gate/SoftAccessGate` for an optional six-digit prompt in the personal build. Keep it disabled in the public demo. A client-side prompt cannot protect hosted files.
-- Reserve `features/live-photo/LivePhotoPlayer` for optional playback with the existing still as fallback. Defer player dependencies until playback is in scope.
-- Use native dynamic imports for the letter, player and music when requested. Load the gate only in enabled personal builds. Use server-side authorization or Cloudflare Access for real media protection.
-- Check real desktop GPUs and high-DPI displays before tuning particle budgets. Follow with touch, small-screen composition and device-specific testing.
-- Review media rights and licenses before publication. Cloudflare Workers Static Assets can serve the public `dist/` output. Hosting configuration and deployment remain separate work.
+- High when a development server is exposed. Private raw imports and file requests were reachable locally. Deny private source and personal output before Vite initializes its file filters. Regression tests use temporary synthetic files.
+- Medium. Personal output previously inherited public media. Isolate its assets and configuration, exclude environment injection and use a separate synthetic preview.
+- Medium. A wildcard cached missing versioned media immutably during preview testing. Return uncached 404s for misses. Keep the guarded single reload for stale dynamic chunks.
+- Low. Fit portrait and landscape thumbnails without stretching. Keep the bounded featured and page cache.
+- Informational. History and artifact scans are release checks. Client-side settings and direct media URLs are inspectable.
+
+## M3 — Personal experience · implemented
+
+- Animated invitation, manual music player, optional six-digit gate, typed configuration, independent build outputs and image variants.
+- Native motion playback with still fallback and on-demand video loading.
+- Synthetic Cloudflare preview, personal deployment checks and isolated Nginx staging, activation and rollback procedures.
+- Pending activation requires real media and text, approved primary and backup hostnames, TLS and a review of media access. The public demo stays synthetic.
+
+## M4 — Mobile and Live Photo compatibility
+
+Test real touch devices, small screens, Safari, high-DPI GPUs and supported MOV codecs. Evaluate Apple LivePhotosKit JS and still-frame synchronization. Keep the static fallback.
+
+## M5 — Optional gestures
+
+Evaluate opt-in gesture control with explicit permission, local processing and keyboard parity. Keep camera access disabled in current releases. Review licensing separately.

@@ -9,6 +9,10 @@ These five source revisions informed the implementation. No project was vendored
 - [Cloudflare Static Assets](https://developers.cloudflare.com/workers/static-assets/), [headers](https://developers.cloudflare.com/workers/static-assets/headers/) and [version skew](https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/) informed cache rules and checks for missing chunks.
 - [Workers Previews](https://developers.cloudflare.com/workers/previews/get-started/), [custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) and [rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) informed the deployment guide.
 - [GitHub CLI repository creation](https://cli.github.com/manual/gh_repo_create) covers publishing an existing local checkout.
+- [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/) informed separate asset directories and preview settings. The personal Worker handles only unmatched requests.
+- [Apple LivePhotosKit JS](https://developer.apple.com/documentation/livephotoskitjs) informed the still, motion and timestamp contract. This release uses a native muted video element and does not include the Apple SDK.
+
+The sample landscape variants come from the synthetic lake background. The demo music is an original 24-second loop synthesized with layered sine tones, envelopes and stereo echoes, encoded locally as MP3. No sampled recording or external audio service is required.
 
 ## Timo8848/gesture-Christmas_tree-3d_with_photo
 
