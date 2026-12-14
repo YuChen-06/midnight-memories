@@ -1,12 +1,30 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { build, createServer, resolveConfig } from 'vite'
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { CatmullRomCurve3, Vector3 } from 'three'
 import { createOrnaments } from '../src/scene/ornaments/ornaments.ts'
 import demo from '../src/content/demo.ts'
+import { readDevContent } from '../vite.config.ts'
+
+test('development-only content selection reads only the allowed setting', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'memory-env-'))
+  await writeFile(join(root, '.env.local'), 'OTHER_SETTING=ignored\nCTM_CONTENT=sample\n')
+  try {
+    assert.equal(readDevContent(root, 'development', 'serve', false), 'sample')
+    assert.equal(readDevContent(root, 'demo', 'serve', false), undefined)
+    assert.equal(readDevContent(root, 'development', 'serve', true), undefined)
+    assert.equal(readDevContent(root, 'development', 'build', false), undefined)
+    await writeFile(join(root, '.env.local'), 'CTM_CONTENT=personal\n')
+    assert.equal(readDevContent(root, 'development', 'serve', false), 'personal')
+    await writeFile(join(root, '.env.local'), 'CTM_CONTENT=private\n')
+    assert.throws(() => readDevContent(root, 'development', 'serve', false), /must be personal or sample/)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 test('demo dev server blocks private raw files, images and personal outputs', async context => {
   const root = await mkdtemp(join(tmpdir(), 'memory-dev-'))
@@ -33,26 +51,44 @@ test('sample and public builds keep their module graphs and media separate', asy
   for (const mode of ['demo', 'pages', 'sample']) {
     const { output } = await build({ mode, logLevel: 'silent', build: { write: false } })
     const modules = output.flatMap(chunk => chunk.moduleIds ?? []).join('\n')
+    const entry = output.find(file => file.type === 'chunk' && file.isEntry)
     assert.doesNotMatch(modules, /\/private\//)
     assert.equal(modules.includes('/private.example/'), mode === 'sample')
     assert.equal(modules.includes('/SoftAccessGate.ts'), mode === 'sample')
     assert.equal(modules.includes('/src/content/demo.ts'), mode !== 'sample')
+    assert.equal(entry.moduleIds.some(id => id.endsWith('/src/app/App.ts')), mode !== 'sample')
+    assert.equal(entry.dynamicImports.some(file => file.includes('/App-')), mode === 'sample')
+    assert.equal(entry.dynamicImports.some(file => file.includes('/manifest-')), mode === 'sample')
     assert.equal(output.some(file => file.fileName.startsWith('versioned/')), mode === 'sample')
   }
 })
 
 test('only personal selects private content and a separate output directory', async () => {
-  for (const mode of ['demo', 'pages', 'personal']) {
+  for (const mode of ['demo', 'pages', 'sample', 'personal']) {
     const config = await resolveConfig({ mode }, 'build')
     const source = config.resolve.alias.find(alias => alias.find === '#memories').replacement
-    assert.equal(config.base, mode === 'pages' ? '/midnight-memories/' : '/')
-    assert.equal(config.build.outDir, mode === 'personal' ? 'dist-personal' : 'dist')
-    assert.equal(source, mode === 'personal' ? '/private/manifest.ts' : '/src/content/demo.ts')
-    if (mode !== 'personal') assert.equal(config.envDir, false)
+    assert.equal(config.base, mode === 'sample' || mode === 'personal' ? '/' : './')
+    assert.equal(config.build.outDir, mode === 'personal' ? 'dist-personal' : mode === 'sample' ? 'dist-sample' : 'dist')
+    assert.equal(source, mode === 'personal' ? '/private/manifest.ts' : mode === 'sample' ? '/private.example/manifest.ts' : '/src/content/demo.ts')
+    assert.equal(config.envDir, false)
   }
 })
 
-test('Pages bundles both thumbnail and viewer URLs under the repository base', async () => {
+test('public builds write identical headers', async () => {
+  const directories = await Promise.all(['demo', 'pages'].map(() => mkdtemp(join(tmpdir(), 'memory-headers-'))))
+  try {
+    for (const [index, mode] of ['demo', 'pages'].entries()) {
+      await build({ mode, logLevel: 'silent', build: { outDir: directories[index] } })
+      const notices = await readFile(join(directories[index], 'font-licenses.txt'), 'utf8')
+      for (const name of ['Cormorant', 'DM Sans', 'Caveat']) assert.ok(notices.includes(name))
+    }
+    assert.equal(await readFile(join(directories[0], '_headers'), 'utf8'), await readFile(join(directories[1], '_headers'), 'utf8'))
+  } finally {
+    await Promise.all(directories.map(directory => rm(directory, { recursive: true, force: true })))
+  }
+})
+
+test('Pages bundles both thumbnail and viewer URLs with relative paths', async () => {
   const [{ output }] = await build({
     mode: 'pages',
     logLevel: 'silent',
@@ -61,7 +97,7 @@ test('Pages bundles both thumbnail and viewer URLs under the repository base', a
   const { default: pages } = await import(`data:text/javascript,${encodeURIComponent(output[0].code)}`)
   for (const [index, memory] of demo.memories.entries()) {
     for (const field of ['image', 'thumbnail']) {
-      assert.equal(pages.memories[index][field], `/midnight-memories${memory[field]}`)
+      assert.equal(pages.memories[index][field], `.${memory[field]}`)
     }
   }
 })

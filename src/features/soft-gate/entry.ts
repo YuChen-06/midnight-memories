@@ -1,5 +1,7 @@
+import { validPin } from '../../content/config.ts'
+
 export function createEntry(pin: string) {
-  const available = typeof pin === 'string' && /^\d{6}$/.test(pin)
+  const available = validPin(pin)
   let digits = ''
   return {
     available,

@@ -1,10 +1,30 @@
-import { start } from './App'
-import { validateManifest, type Manifest } from '../content/manifest'
-import type { ExperienceConfig } from '../content/experience'
+import { validateManifest } from '../content/manifest'
+import { type RuntimeConfig, validPin } from '../content/config'
 
-export function launch(signal: AbortSignal, manifest: Manifest, experience: ExperienceConfig) {
-  validateManifest(manifest)
-  signal.addEventListener('abort', start(manifest, experience), { once: true })
+export async function launch(signal: AbortSignal, config: RuntimeConfig) {
+  const { experience } = config
+  const { enabled, pin } = experience.softGate
+  if (enabled) {
+    if (!validPin(pin)) throw new Error('Invalid gate configuration')
+    if (!config.loadGate) throw new Error('Gate unavailable')
+    const { mountGate } = await config.loadGate()
+    if (signal.aborted) return
+    const host = document.querySelector<HTMLElement>('#access-gate')!
+    await new Promise<void>(resolve => {
+      const dispose = mountGate(host, pin, finish)
+      function finish() {
+        dispose()
+        signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      signal.addEventListener('abort', finish, { once: true })
+    })
+    if (signal.aborted) return
+  }
+  const [{ start }, resolvedManifest] = await Promise.all([config.loadApp(), config.loadManifest()])
+  if (signal.aborted) return
+  validateManifest(resolvedManifest)
+  signal.addEventListener('abort', start(resolvedManifest, experience), { once: true })
   if (!experience.music.enabled) return
   const host = document.querySelector<HTMLElement>('#music')!
   const toggle = document.querySelector<HTMLButtonElement>('#music-toggle')!

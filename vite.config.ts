@@ -1,21 +1,45 @@
 import { defineConfig } from 'vite'
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
 import { join, resolve } from 'node:path'
 
-export default defineConfig(({ mode }) => {
-  const sample = mode === 'sample'
-  const personal = mode === 'personal' || sample
+export function readDevContent(
+  root: string,
+  mode: string,
+  command: 'build' | 'serve',
+  isPreview: boolean,
+) {
+  if (command !== 'serve' || mode !== 'development' || isPreview) return undefined
+  let env
+  try {
+    env = parseEnv(readFileSync(join(root, '.env.local'), 'utf8'))
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') return undefined
+    throw error
+  }
+  if (env.CTM_CONTENT === undefined) return undefined
+  if (env.CTM_CONTENT !== 'personal' && env.CTM_CONTENT !== 'sample') {
+    throw new Error('CTM_CONTENT must be personal or sample')
+  }
+  return env.CTM_CONTENT
+}
+
+export default defineConfig(({ mode, command, isPreview }) => {
+  let selected = mode === 'personal' ? 'personal' : mode === 'sample' ? 'sample' : undefined
+  selected ??= readDevContent(resolve(), mode, command, isPreview ?? false)
+  const sample = selected === 'sample'
+  const privateContent = selected === 'personal'
+  const personal = sample || privateContent
   const content = sample ? '/private.example' : '/private'
-  const pages = mode === 'pages'
   return {
-    base: pages ? '/midnight-memories/' : '/',
+    base: personal ? '/' : './',
     envDir: false,
     envPrefix: [],
     server: {
       fs: {
         deny: [
           '.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**',
-          '.dev.vars*', '**/dist-personal/**', ...(mode === 'personal' ? [] : ['**/private/**']),
+          '.dev.vars*', '**/dist-personal/**', ...(privateContent ? [] : ['**/private/**']),
         ],
       },
     },
@@ -23,7 +47,7 @@ export default defineConfig(({ mode }) => {
       name: 'content-boundaries',
       enforce: 'pre',
       load(id) {
-        if (mode !== 'personal' && ['private', 'dist-personal'].some(dir => id.startsWith(resolve(dir) + '/'))) {
+        if (!privateContent && ['private', 'dist-personal'].some(dir => id.startsWith(resolve(dir) + '/'))) {
           this.error('Private files cannot be imported in public or sample builds')
         }
         if (personal && id.startsWith(resolve('src/content/demo.ts'))) {
@@ -34,7 +58,13 @@ export default defineConfig(({ mode }) => {
         if (personal) return [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex, nofollow, noarchive' } }]
       },
       writeBundle(output, bundle) {
-        if (pages || !output.dir) return
+        if (!output.dir) return
+        const notices = [
+          'node_modules/@fontsource/cormorant-garamond/LICENSE',
+          'node_modules/@fontsource/dm-sans/LICENSE',
+          'src/features/letter/Caveat-OFL.txt',
+        ].map(file => readFileSync(file, 'utf8'))
+        writeFileSync(join(output.dir, 'font-licenses.txt'), notices.join('\n\n'))
         let headers = readFileSync('public/_headers', 'utf8')
         if (personal) {
           for (const file of ['midnight.webp', 'star.svg']) copyFileSync(`public/${file}`, join(output.dir, file))
