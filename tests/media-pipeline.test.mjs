@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, symlink } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -43,4 +43,24 @@ test('personal media preparation rejects symbolic links', async context => {
   await mkdir(input)
   await symlink('/tmp', join(input, 'linked'))
   assert.throws(() => command(['prepare', '--input', input, '--output', join(directory, 'media')], process.cwd()), /Symbolic links/)
+})
+
+test('personal media preparation deduplicates images and optionally copies paired motion', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'ctm-media-motion-'))
+  context.after(() => rm(directory, { recursive: true, force: true }))
+  const input = join(directory, 'input')
+  const output = join(directory, 'media')
+  const draft = join(directory, 'manifest.draft.ts')
+  await mkdir(input)
+  const magick = imageMagick()
+  execFileSync(magick, ['-size', '640x360', 'xc:#9bc9d8', join(input, 'lake.png')], { cwd: directory })
+  await writeFile(join(input, 'copy.png'), await readFile(join(input, 'lake.png')))
+  await writeFile(join(input, 'lake.mov'), 'synthetic motion')
+  const result = command(['prepare', '--input', input, '--motion', '--output', output, '--draft', draft], process.cwd())
+  assert.match(result, /Prepared 1 images/)
+  const files = await readdir(output)
+  assert.equal(files.filter(file => file.endsWith('.webp')).length, 3)
+  assert.equal(files.filter(file => file.endsWith('.mov')).length, 1)
+  assert.match(await readFile(draft, 'utf8'), /type: 'live-photo'/)
+  assert.match(await readFile(draft, 'utf8'), /videoSrc:/)
 })

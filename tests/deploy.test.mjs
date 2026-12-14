@@ -24,10 +24,21 @@ test('personal and synthetic preview Workers use separate assets and uncached mi
 })
 
 const root = '/var/www/christmas-tree-memory'
-const host = 'backup.example.test'
+const host = 'vps.internal'
+const personalHost = 'personal.internal'
 const html = '<meta name="robots" content="noindex, nofollow, noarchive"><script src="/assets/index-Ab_-1234.js"></script>'
 const robots = 'User-agent: *\nDisallow: /\n'
 const read = path => readFileSync(new URL(`../deploy/${path}`, import.meta.url), 'utf8')
+
+function personalDigest(directory) {
+  return execFileSync('bash', ['-c',
+    'cd "$1/dist-personal"; find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d " " -f1',
+    'bash', directory], { encoding: 'utf8' }).trim()
+}
+
+function writePersonalDigest(directory) {
+  writeFileSync(`${directory}/.ctm-personal.sha256`, `${personalDigest(directory)}\n`)
+}
 
 function fixture(context) {
   const directory = mkdtempSync(resolve('tests/deploy-'))
@@ -37,6 +48,7 @@ function fixture(context) {
   writeFileSync(`${dist}/index.html`, html)
   writeFileSync(`${dist}/robots.txt`, robots)
   writeFileSync(`${dist}/assets/index-Ab_-1234.js`, 'entry')
+  writePersonalDigest(directory)
   return { directory, dist }
 }
 
@@ -78,7 +90,7 @@ test('personal tar staging, atomic activation and rollback fail closed', context
       cwd: scripts, encoding: 'utf8',
       env: {
         PATH: `${directory}:/usr/bin:/bin`, ORIGIN: server, VPS_TARGET: 'test-alias',
-        VPS_HOSTNAME: host, VPS_OS_HOSTNAME: 'test-os', ...extra,
+        VPS_HOSTNAME: host, VPS_OS_HOSTNAME: 'test-os', PERSONAL_HOSTNAME: personalHost, ...extra,
       },
     })
     assert.equal(result.status === 0, success, `${action}: ${result.stdout}${result.stderr}`)
@@ -86,7 +98,11 @@ test('personal tar staging, atomic activation and rollback fail closed', context
   }
   const stage = () => run('stage', {}, true).match(/Staged release: (.+)/)[1]
   for (const env of [{ VPS_TARGET: '' }, { VPS_HOSTNAME: '' }, { VPS_OS_HOSTNAME: '' },
-    { VPS_HOSTNAME: 'bad host' }, { VPS_TARGET: '-oProxyCommand' }]) run('stage', env)
+    { PERSONAL_HOSTNAME: '' }, { VPS_HOSTNAME: personalHost },
+    { VPS_HOSTNAME: 'confirmed-vps.example' }, { VPS_TARGET: '-oProxyCommand' }]) run('stage', env)
+  rmSync(`${directory}/.ctm-personal.sha256`)
+  run('stage')
+  writePersonalDigest(directory)
   run('rollback', { PREVIOUS: `${server}/releases/../x` })
   writeFileSync(`${dist}/index.html`, 'demo')
   run('stage')
@@ -110,6 +126,7 @@ test('personal tar staging, atomic activation and rollback fail closed', context
   run('activate', { STAGED: first }, true)
   assert.equal(readlinkSync(current), first)
   writeFileSync(`${dist}/index.html`, `${html}updated`)
+  writePersonalDigest(directory)
   const second = stage()
   writeFileSync(`${dist}/robots.txt`, `${robots}\n`)
   run('activate', { STAGED: second })
@@ -125,6 +142,64 @@ test('personal tar staging, atomic activation and rollback fail closed', context
   writeFileSync(`${second}/assets/index-Ab_-1234.js`, 'tampered')
   run('activate', { STAGED: second })
   assert.equal(readlinkSync(current), first)
+})
+
+test('personal Cloudflare release verifies the frozen artifact and mapping offline', context => {
+  const { directory, dist } = fixture(context)
+  mkdirSync(`${directory}/deploy/scripts`, { recursive: true })
+  mkdirSync(`${directory}/node_modules/.bin`, { recursive: true })
+  writeFileSync(`${directory}/deploy/cloudflare.sh`, read('cloudflare.sh'), { mode: 0o700 })
+  writeFileSync(`${directory}/deploy/scripts/vps-common.sh`, read('scripts/vps-common.sh'))
+  writeFileSync(`${directory}/wrangler.personal.jsonc`,
+    readFileSync(new URL('../wrangler.personal.jsonc', import.meta.url)))
+  writeFileSync(`${directory}/git`, '#!/bin/bash\nprintf deadbee\n', { mode: 0o700 })
+  writeFileSync(`${directory}/curl`, '#!/bin/bash\ncat "$ORIGIN/dist-personal/index.html"\n', { mode: 0o700 })
+  writeFileSync(`${directory}/node_modules/.bin/wrangler`, `#!/bin/bash
+set -eu
+printf '%s\n' "$*" >> "$ORIGIN/wrangler.log"
+case "$1 $2" in
+  "whoami --json") printf '{"accounts":[{}]}' ;;
+  "auth token") printf '{"token":"offline"}' ;;
+  "versions upload") printf 'Worker Version ID: 01234567-89ab-cdef-0123-456789abcdef\n' ;;
+esac
+`, { mode: 0o700 })
+  writeFileSync(`${directory}/fetch.cjs`, `const { appendFileSync } = require('node:fs')
+globalThis.fetch = async () => {
+  appendFileSync(\`${directory}/wrangler.log\`, 'mapping\\n')
+  const mapped = process.env.MAPPING === 'yes'
+  return {
+    ok: mapped,
+    async json() {
+      return {
+        result: mapped
+          ? [{ hostname: process.env.PERSONAL_HOSTNAME, service: 'christmas-tree-memory-personal' }]
+          : [],
+      }
+    },
+  }
+}
+`)
+  const run = mapping => spawnSync('bash', ['deploy/cloudflare.sh'], {
+    cwd: directory, encoding: 'utf8',
+    env: {
+      PATH: `${directory}:/usr/bin:/bin`, ORIGIN: directory,
+      PERSONAL_HOSTNAME: personalHost, MAPPING: mapping,
+      NODE_OPTIONS: `--require=${directory}/fetch.cjs`,
+    },
+  })
+  rmSync(`${directory}/wrangler.log`, { force: true })
+  assert.notEqual(run('no').status, 0)
+  assert.ok(!existsSync(`${directory}/wrangler.log`) ||
+    !readFileSync(`${directory}/wrangler.log`, 'utf8').includes('versions upload'))
+  rmSync(`${directory}/wrangler.log`, { force: true })
+  const success = run('yes')
+  assert.equal(success.status, 0, `${success.stdout}${success.stderr}`)
+  const log = readFileSync(`${directory}/wrangler.log`, 'utf8').trim().split('\n')
+  assert.ok(log.indexOf('mapping') < log.findIndex(line => line.startsWith('versions upload')))
+  writeFileSync(`${dist}/index.html`, 'sample')
+  rmSync(`${directory}/wrangler.log`, { force: true })
+  assert.notEqual(run('yes').status, 0)
+  assert.ok(!existsSync(`${directory}/wrangler.log`))
 })
 
 const nginx = process.env.NGINX_BINARY

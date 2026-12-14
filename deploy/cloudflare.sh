@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source deploy/scripts/vps-common.sh
 : "${PERSONAL_HOSTNAME:?Confirm the existing personal Worker hostname first}"
-[[ $PERSONAL_HOSTNAME =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$ ]]
+validate_hostname "$PERSONAL_HOSTNAME"
+personal_digest dist-personal >/dev/null
 test ! -L dist-personal
 test -s dist-personal/index.html
 grep -q 'name="robots" content="noindex' dist-personal/index.html
@@ -27,8 +29,8 @@ const query = new URLSearchParams({ hostname: host })
 const result = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accounts[0].id}/workers/domains?${query}`, {
   headers: { Authorization: `Bearer ${auth('auth', 'token').token}` },
 })
-assert.ok(result.ok && (await result.json()).result.some(domain =>
-  domain.hostname === host && domain.service === config.name), 'Confirm the existing Worker mapping before releasing')
+const body = result?.ok ? await result.json().catch(() => null) : null
+if (!body?.result?.some(domain => domain.hostname === host && domain.service === config.name)) process.exit(1)
 NODE
 wrangler=node_modules/.bin/wrangler
 config=wrangler.personal.jsonc

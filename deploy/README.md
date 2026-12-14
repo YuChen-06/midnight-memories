@@ -30,14 +30,16 @@ npx wrangler versions upload --dry-run -c wrangler.personal.jsonc
 
 The Personal build must contain the noindex meta tag, `robots.txt` with `Disallow: /`, no Demo directory and no symlinks. Freeze the verified `dist-personal/` before using another platform.
 
-The release script requires a local `PERSONAL_HOSTNAME` value. It checks the authenticated account, the Personal Worker name, the existing custom-domain mapping and the output markers before upload.
+After a successful `personal:check`, create `.ctm-personal.sha256` at the repository root with the exact lowercase 64-character digest produced by the existing Personal digest check. Keep it outside `dist-personal`, do not publish it, and do not edit it after the build changes. The release scripts recompute the digest and stop on a missing or mismatched file, which prevents a sample artifact from being substituted.
+
+The release script requires a real local `PERSONAL_HOSTNAME` value. It rejects placeholder hostnames, checks the authenticated account and Personal Worker name, verifies the existing custom-domain mapping before version upload, and does not print the hostname or API response.
 
 ```sh
-export PERSONAL_HOSTNAME='confirmed-personal-host.example'
+export PERSONAL_HOSTNAME='replace-with-real-personal-hostname'
 npm run deploy:personal
 ```
 
-The hostname above is a placeholder. Keep the real value in local shell state or an ignored file. Do not place it in README files, tracked Wrangler configuration or public release notes.
+Keep the real value in local shell state or an ignored file. Do not place it in README files, tracked Wrangler configuration or public release notes.
 
 The script uploads one Worker version and deploys that version at 100 percent only after the mapping check succeeds. Verify the version and response headers after release.
 
@@ -61,11 +63,12 @@ Cloudflare authentication and custom-domain ownership must be verified before re
 
 The VPS is an independent static backup. Do not overwrite existing sites, Nginx configurations, Docker services or unrelated directories.
 
-Required local variables must identify a verified SSH alias, the exact remote `hostname` result and a confirmed HTTPS vhost.
+Required local variables must identify a verified SSH alias, the exact remote `hostname` result, a confirmed HTTPS vhost and the confirmed Personal hostname. The two HTTPS hostnames must be distinct. Placeholder values and reserved example, test or invalid names are rejected.
 
 ```sh
 export VPS_TARGET='verified-ssh-alias'
 export VPS_OS_HOSTNAME='verified-remote-hostname'
+export PERSONAL_HOSTNAME='replace-with-real-personal-hostname'
 export VPS_HOSTNAME='backup.example.com'
 ```
 
@@ -85,7 +88,7 @@ Stage the frozen Personal build without changing `current`.
 bash deploy/scripts/deploy-vps.sh.example stage
 ```
 
-Review the printed staged path privately. Before first activation, install a dedicated Nginx site from `deploy/nginx/christmas-tree-memory.conf.example`, replace the hostname and certificate paths, back up the existing configuration, then run `nginx -t`.
+Review the printed staged path privately. Release paths and Worker version IDs can identify private deployment state, so keep command output out of shared logs. Before first activation, install a dedicated Nginx site from `deploy/nginx/christmas-tree-memory.conf.example`, replace the hostname and certificate paths, back up the existing configuration, then run `nginx -t`.
 
 ```sh
 export STAGED='/var/www/christmas-tree-memory/releases/<recorded-release>'
@@ -109,7 +112,7 @@ The deployment tests use synthetic artifacts, stub SSH and an isolated Unix-sock
 
 ```sh
 node --test tests/deploy.test.mjs
-NGINX_BINARY=/path/to/nginx node --test tests/deploy.test.mjs
+NGINX_BINARY=/tmp/ctm-qa/usr/bin/nginx node --test tests/deploy.test.mjs
 ```
 
 Production activation remains separate from local testing. Confirm the account, hostname, TLS certificate and target path before any remote command.

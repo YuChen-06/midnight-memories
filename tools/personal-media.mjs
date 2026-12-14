@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import {
   access,
+  copyFile,
   lstat,
   mkdir,
   readdir,
@@ -16,9 +17,11 @@ import { imageMagick } from './imagemagick.mjs'
 
 const run = promisify(execFile)
 const imageExtensions = new Set(['.avif', '.heic', '.heif', '.jpeg', '.jpg', '.png', '.webp'])
+const motionExtensions = new Set(['.mov', '.mp4'])
+const mediaExtensions = new Set([...imageExtensions, ...motionExtensions])
 
 function usage() {
-  console.error('Usage: npm run personal:media -- prepare --input <directory> [--output <directory>] [--draft <file>]')
+  console.error('Usage: npm run personal:media -- prepare --input <directory> [--motion] [--output <directory>] [--draft <file>]')
   console.error('       npm run personal:media -- check')
   process.exitCode = 2
 }
@@ -45,7 +48,7 @@ async function walk(directory, root = directory) {
     const info = await lstat(path)
     if (info.isSymbolicLink()) throw new Error(`Symbolic links are not allowed: ${relative(root, path)}`)
     if (info.isDirectory()) files.push(...await walk(path, root))
-    else if (info.isFile() && imageExtensions.has(extname(entry.name).toLowerCase())) files.push(path)
+    else if (info.isFile() && mediaExtensions.has(extname(entry.name).toLowerCase())) files.push(path)
   }
   return files
 }
@@ -64,11 +67,36 @@ async function digest(path) {
   return createHash('sha256').update(data).digest('hex').slice(0, 12)
 }
 
+async function allFiles(directory) {
+  const files = []
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name)
+    if (entry.isDirectory()) files.push(...await allFiles(path))
+    else if (entry.isFile()) files.push(path)
+    else if (entry.isSymbolicLink()) throw new Error(`Symbolic links are not allowed: ${relative(directory, path)}`)
+  }
+  return files
+}
+
+async function contentDigest(directory) {
+  const lines = []
+  for (const path of (await allFiles(directory)).sort()) {
+    const hash = createHash('sha256').update(await readFile(path)).digest('hex')
+    lines.push(`${hash}  ./${relative(directory, path).replaceAll('\\', '/')}`)
+  }
+  return createHash('sha256').update(`${lines.join('\n')}\n`).digest('hex')
+}
+
 async function convert(command, source, target, size, quality) {
   if (await exists(target)) return
   const temporary = `${target}.tmp-${process.pid}.webp`
   await run(command, [source, '-auto-orient', '-strip', '-resize', `${size}x${size}>`, '-quality', String(quality), temporary])
   await rename(temporary, target)
+}
+
+async function copyMotion(source, target) {
+  if (await exists(target)) return
+  await copyFile(source, target)
 }
 
 function importName(index) {
@@ -83,6 +111,7 @@ function draftText(items, draftPath, output) {
     `import ${importName(index)}Thumbnail from './${importRoot}/${item.files.thumbnail}'`,
     `import ${importName(index)}Medium from './${importRoot}/${item.files.medium}'`,
     `import ${importName(index)}Image from './${importRoot}/${item.files.image}'`,
+    ...(item.files.motion ? [`import ${importName(index)}Motion from './${importRoot}/${item.files.motion}'`] : []),
   ])
   const memories = items.map((item, index) => `    {
       id: '${item.id}',
@@ -94,7 +123,9 @@ function draftText(items, draftPath, output) {
       medium: ${importName(index)}Medium,
       image: ${importName(index)}Image,
       featured: ${index < 10},
-      type: 'image',
+      type: '${item.files.motion ? 'live-photo' : 'image'}',
+      ${item.files.motion ? `photoSrc: ${importName(index)}Image,
+      videoSrc: ${importName(index)}Motion,` : ''}
     },`).join('\n')
   return `import type { Manifest } from '${manifestSpecifier}'\n\n${imports.join('\n')}\n\nexport default {\n  groups: [{ id: 'imported', title: 'Imported memories', icon: 'snow' }],\n  memories: [\n${memories}\n  ],\n} satisfies Manifest\n`
 }
@@ -102,17 +133,30 @@ function draftText(items, draftPath, output) {
 async function prepare(args) {
   const inputOption = option(args, '--input', '')
   const input = resolve(inputOption)
+  const includeMotion = args.includes('--motion')
   const output = resolve(option(args, '--output', 'private/media'))
   const draft = resolve(option(args, '--draft', 'private/manifest.draft.ts'))
   if (!inputOption || !(await exists(input))) throw new Error('Input directory is required')
   if (!(await lstat(input)).isDirectory()) throw new Error('Input must be a directory')
   const files = await walk(input)
-  if (!files.length) throw new Error('No supported images found')
+  const images = files.filter(file => imageExtensions.has(extname(file).toLowerCase()))
+  if (!images.length) throw new Error('No supported images found')
   const command = imageMagick()
   await mkdir(output, { recursive: true })
   const items = []
-  for (const source of files) {
+  const motionFiles = new Map(files
+    .filter(file => motionExtensions.has(extname(file).toLowerCase()))
+    .map(file => [`${dirname(file)}\0${basename(file, extname(file)).toLowerCase()}`, file]))
+  images.sort((left, right) => {
+    const leftMotion = motionFiles.has(`${dirname(left)}\0${basename(left, extname(left)).toLowerCase()}`)
+    const rightMotion = motionFiles.has(`${dirname(right)}\0${basename(right, extname(right)).toLowerCase()}`)
+    return Number(rightMotion) - Number(leftMotion) || left.localeCompare(right)
+  })
+  const seen = new Set()
+  for (const source of images) {
     const hash = await digest(source)
+    if (seen.has(hash)) continue
+    seen.add(hash)
     const name = `${slug(basename(source, extname(source)))}-${hash}`
     const files = {
       thumbnail: `${name}-thumb.webp`,
@@ -122,6 +166,15 @@ async function prepare(args) {
     await convert(command, source, join(output, files.thumbnail), 320, 82)
     await convert(command, source, join(output, files.medium), 960, 86)
     await convert(command, source, join(output, files.image), 2400, 90)
+    if (includeMotion) {
+      const motion = motionFiles.get(`${dirname(source)}\0${basename(source, extname(source)).toLowerCase()}`)
+      if (motion) {
+        const motionHash = await digest(motion)
+        const motionName = `${slug(basename(motion, extname(motion)))}-${motionHash}${extname(motion).toLowerCase()}`
+        files.motion = motionName
+        await copyMotion(motion, join(output, motionName))
+      }
+    }
     const modified = await stat(source)
     items.push({
       id: `memory-${hash}`,
@@ -151,7 +204,7 @@ async function check() {
   }
   for (const file of entries) {
     const suffix = extname(file).toLowerCase()
-    if (!imageExtensions.has(suffix)) continue
+    if (!mediaExtensions.has(suffix)) continue
     if (!(await stat(file)).size) throw new Error(`Empty private image: ${relative(process.cwd(), file)}`)
   }
   const config = await readFile('private/config.ts', 'utf8')
@@ -160,11 +213,13 @@ async function check() {
   const manifest = await readFile('private/manifest.ts', 'utf8')
   if (/\bhttp:\/\//i.test(manifest)) throw new Error('Personal manifest must not use HTTP URLs')
   for (const match of manifest.matchAll(/from\s+['"](\.[^'"]+)['"]/g)) {
-    if (!imageExtensions.has(extname(match[1]).toLowerCase())) continue
+    if (!mediaExtensions.has(extname(match[1]).toLowerCase())) continue
     const source = resolve('private', match[1])
     const info = await lstat(source).catch(() => undefined)
     if (!info?.isFile() || info.isSymbolicLink()) throw new Error(`Missing private media import: ${match[1]}`)
   }
+  const build = resolve('dist-personal')
+  if (await exists(build)) await writeFile('.ctm-personal.sha256', `${await contentDigest(build)}\n`)
   console.log(`Checked ${entries.length} private image files`)
 }
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { chromium } from 'playwright'
 import { build, preview } from 'vite'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -276,6 +276,103 @@ test('Pages production build in Chromium', async context => {
     await viewer.waitFor({ state: 'hidden' })
     assert.equal(await page.evaluate(() => document.activeElement.id), 'memories')
   })
+  assert.deepEqual(errors, [])
+})
+
+test('100 synthetic memories load by page and open full resolution only on request', async context => {
+  const outDir = await mkdtemp(join(tmpdir(), 'tree-gallery-'))
+  const fixtureDir = await mkdtemp(join(tmpdir(), 'tree-gallery-fixtures-'))
+  context.after(() => rm(outDir, { recursive: true, force: true }))
+  context.after(() => rm(fixtureDir, { recursive: true, force: true }))
+  await writeFile(join(fixtureDir, 'synthetic.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2" fill="#163755"/></svg>')
+  const config = { mode: 'demo', build: { outDir }, logLevel: 'error' }
+  const groups = [{ id: 'winter', title: 'Winter', icon: 'snow' }]
+  const memories = Array.from({ length: 100 }, (unusedMemory, index) => {
+    const number = index + 1
+    const path = `/synthetic/${number}`
+    return {
+      id: `winter-${number}`, title: `Winter ${number}`, date: '2026-01-01', groupId: 'winter', note: '',
+      featured: number % 10 === 0, thumbnail: `${path}-thumb.webp`, medium: `${path}-medium.webp`,
+      image: `${path}-full.webp`, type: 'live-photo', photoSrc: `${path}-still.webp`, videoSrc: `${path}.mov`,
+    }
+  })
+  await build({ ...config, plugins: [{
+    name: 'test-gallery',
+    enforce: 'pre',
+    load(id) {
+      if (id.endsWith('/src/content/demo.ts')) return `export default ${JSON.stringify({ groups, memories })}`
+    },
+  }] })
+  const server = await preview({ ...config, preview: { host: '127.0.0.1', port: 0 } })
+  context.after(() => server.close())
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH })
+  context.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', deviceScaleFactor: .5 })
+  const button = name => page.getByRole('button', { name, exact: true })
+  const requests = []
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('request', request => {
+    const { pathname } = new URL(request.url())
+    if (pathname.startsWith('/synthetic/')) requests.push(pathname)
+  })
+  await page.route('**/synthetic/**', route => route.fulfill({
+    path: join(fixtureDir, 'synthetic.svg'), contentType: 'image/svg+xml',
+  }))
+  await page.clock.install()
+  await page.goto(server.resolvedUrls.local[0], { waitUntil: 'networkidle' })
+  const expected = memories.filter(memory => memory.featured).map(memory => memory.thumbnail)
+  assert.deepEqual(requests.toSorted(), expected.toSorted())
+  const waitForThumbnails = async () => {
+    while (new Set(requests).size < expected.length) await page.waitForEvent('request')
+  }
+  const checkPage = async number => {
+    assert.equal(await page.textContent('#group-title'), `Winter · 100 memories · ${number} / 10`)
+    assert.equal(await page.isVisible('#page-prev'), number > 1)
+    assert.equal(await page.isVisible('#page-next'), number < 10)
+    const current = memories.slice((number - 1) * 10, number * 10)
+    expected.push(...current.filter(memory => !memory.featured).map(memory => memory.thumbnail))
+    await waitForThumbnails()
+    assert.deepEqual(requests.toSorted(), expected.toSorted())
+  }
+  await button('Memories').click()
+  await button('Winter').click()
+  await checkPage(1)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await button('Pause motion').waitFor()
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 2000))
+  const next = button('Next page')
+  await next.evaluate(button => button.click())
+  await page.clock.runFor(96)
+  assert.equal(await page.textContent('#group-title'), 'Winter · 100 memories · 2 / 10')
+  await next.evaluate(button => button.click())
+  await page.clock.resume()
+  await checkPage(3)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await button('Resume motion').waitFor()
+  for (let number = 4; number <= 10; number++) {
+    await next.click()
+    await checkPage(number)
+  }
+  await page.mouse.click(1316, 590)
+  await button('Play Motion Photo').waitFor()
+  assert.equal(await page.textContent('#title'), 'Winter 100')
+  assert.equal(await page.textContent('#count'), '100 / 100')
+  const decode = () => page.locator('#photo').evaluate(image => image.decode())
+  await decode()
+  assert.equal(await page.getAttribute('#photo', 'src'), '/synthetic/100-medium.webp')
+  assert.deepEqual(requests.slice(expected.length), ['/synthetic/100-medium.webp'])
+  await button('View full size').click()
+  await decode()
+  assert.equal(await page.getAttribute('#photo', 'src'), '/synthetic/100-full.webp')
+  assert.equal(await page.getAttribute('video', 'src'), null)
+  await button('Close memory').click()
+  assert.equal(await page.textContent('#group-title'), 'Winter · 100 memories · 10 / 10')
+  await button('Back to tree').click()
+  assert.equal(await page.isVisible('#collection'), false)
+  assert.equal(await page.locator('nav [aria-pressed=true]').count(), 0)
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'memories')
+  assert.deepEqual(requests.slice(expected.length), ['/synthetic/100-medium.webp', '/synthetic/100-full.webp'])
   assert.deepEqual(errors, [])
 })
 

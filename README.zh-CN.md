@@ -10,7 +10,7 @@ Christmas Tree Memory 是一个可以亲手探索的冬日世界。转动午夜�
 
 ![带有照片挂饰和五个金色标记的粒子圣诞树](docs/screenshots/tree.webp)
 
-[观看圣诞树、相册和邀请信展开](docs/screenshots/tour.mp4)
+[用 9 秒看圣诞树、相册和邀请信依次展开](docs/screenshots/tour.mp4)
 
 | 回忆分组 | 相片阅读器 |
 | --- | --- |
@@ -30,10 +30,12 @@ Christmas Tree Memory 是一个可以亲手探索的冬日世界。转动午夜�
 | --- | --- |
 | 探索圣诞树 | 拖动旋转，滚轮缩放。暂停按钮可以停止自动旋转。 |
 | 展开回忆 | 悬停金色标记查看名称。点击展开记忆，点击其他标记直接切组，再点当前标记返回树景。 |
-| 阅读记忆 | 点击已经停稳的照片。使用前后按钮浏览当前分组。Escape 逐层关闭。 |
+| 阅读记忆 | 点击已经停稳的照片。使用 ← 和 → 键或前后按钮浏览当前分组。Escape 逐层关闭。 |
 | 打开 Memories | 用 Tab 选中 **Memories**，按 Enter 打开索引，再用键盘移动。 |
-| 阅读邀请信 | 点击树上的信封，或从 Memories 选择 **Open invitation**。 |
-| 听音乐 | 展开紧凑音乐控件并主动点击 Play。不会自动播放。 |
+| 阅读邀请信 | 点击树上的信封，或从 Memories 选择 **Open invitation**。可以跳过展开动画，也可以随时关信。 |
+| 听音乐 | 展开音乐控件并点击 Play。可以拖动进度条、调节音量、静音、循环播放或收起播放器。 |
+
+![可编辑日期、地点和署名的示例邀请信](docs/screenshots/letter.webp)
 
 ## 架构
 
@@ -58,7 +60,7 @@ npm ci
 npm run dev
 ```
 
-使用桌面 Chrome 打开 Vite 输出的本地地址。
+使用桌面 Chrome 打开 Vite 输出的本地地址。开发和预览服务都应只监听本机回环地址。
 
 ```sh
 npm run check
@@ -67,7 +69,7 @@ npm run build
 npm run preview
 ```
 
-浏览器测试使用本地 Playwright Chromium。
+首次运行浏览器测试前，执行一次 `npx playwright install chromium`，或将 `PLAYWRIGHT_EXECUTABLE_PATH` 设为兼容的 Chromium 可执行文件路径。
 
 ```sh
 npm run test:browser
@@ -84,73 +86,87 @@ npm run test:browser
 | `npm run build:sample` | 合成 Soft PIN 样例 | `dist-sample/` |
 | `npm run build:personal` | 被忽略的本地 Personal 内容 | `dist-personal/` |
 
-公开构建只使用 `src/content/demo.ts` 和 `src/content/experience.ts`。Personal 和 Sample 使用独立 alias 和输出目录。GitHub Actions 只发布合成 Pages 产物。
+GitHub Pages 是唯一的公开部署平台。GitHub Actions 将 `build:pages` 生成的合成 Demo 发布到 `/midnight-memories/`。公开构建读取 `src/content/demo.ts` 和 `src/content/experience.ts`。`public/` 只能存放合成内容，因为 Vite 会复制其中的所有文件，包括清单未引用的文件。
 
 ## Personal 内容
 
-首次使用时复制被忽略的本地目录。
+首次使用时，将示例复制到 Git 忽略的本地目录。
 
 ```sh
 test -e private || cp -R private.example private
 ```
 
-只编辑被忽略的副本。
+只编辑被忽略的副本。请将 `private/config.ts` 中的 `privateBuild` 保持为 `true`。
 
-- `private/manifest.ts` 保存分组、标题、日期、手记、精选状态和媒体引用。
-- `private/config.ts` 保存邀请信、音乐设置和可选 Soft PIN。
-- `private/` 可以保存本地媒体，不会进入公开构建。
+| `private/config.ts` 中的配置项 | 设置方法 |
+| --- | --- |
+| `letter` | 将 `enabled` 设为 `false` 可隐藏信封。可编辑标题 `title`、称呼 `greeting`、正文 `body`、日期 `invitationDate`、地点 `invitationLocation`、可选结语 `closing` 和署名 `signature`。 |
+| `music` | 设置开关 `enabled`、音源 `src`、曲名 `title`、循环播放 `loop` 和音量 `volume`（0 到 1）。可导入本地曲目或使用有权分享的 HTTPS 地址。 |
+| `softGate` | 模板默认将 `enabled` 设为 `false`。启用时改为 `true`，并将 `pin` 写成六位数字字符串，以保留开头的零。 |
 
-Soft PIN 只是轻量体验门槛，不是身份认证。前端配置和直接媒体 URL 仍然可以被检查。
+`private/manifest.ts` 需默认导出一个 [Manifest](src/content/manifest.ts)。分组和记忆的 ID 各自唯一，每组至少包含一条记忆。每条记忆需要填写已有的 `groupId`、`title`、`date`（`YYYY-MM-DD`）、`note`、`featured`、`type`、缩略图 `thumbnail` 和大图 `image`。中图 `medium` 可选。
+
+实时编辑时，在 Git 忽略的 `.env.local` 中设置 `CTM_CONTENT=personal`，然后重启 `npm run dev`。如需用合成内容体验 PIN 解锁，设置 `CTM_CONTENT=sample` 并使用[示例配置](private.example/preview.ts)中的测试码。示例模式不会读取 `private/`。删除该设置并重启即可回到 Demo。构建和预览均忽略此设置。
 
 ## Personal 媒体
 
-本地媒体工具支持 JPEG、PNG、WebP、AVIF 和 HEIC。它使用 ImageMagick 校正方向、移除网页衍生图元数据、保留宽高比，并生成带内容哈希的缩略图、中图和 full WebP。原图不会被覆盖。
+将原始文件保存在仓库外。安装 ImageMagick 6 或 7，并确认它能解码所用的图片格式（JPEG、PNG、WebP、AVIF 或 HEIC）。将 `/outside/repo` 替换为原始文件目录。方括号表示可选参数，所列输出路径为默认值。
+
+```text
+npm run personal:media -- prepare --input /outside/repo [--motion] [--output private/media] [--draft private/manifest.draft.ts]
+```
+
+- 媒体和草稿都只能输出到 `private/` 下。工具保留原始文件，对字节完全相同的输入去重，也不会覆盖已有草稿。再次导入时可用 `--draft` 指定新路径。
+- ImageMagick 会校正图片方向并移除图片元数据。缩略图、中图和大图均为 WebP，最长边分别限制在 320、960 和 2400 像素。转换时保留宽高比，不放大小图。
+- 只有加上 `--motion` 才会导入与静态照片同名（扩展名除外）的 MOV 或 MP4 文件。**视频会原样复制，保留可能暴露位置或拍摄时间的元数据。** 分享前请先检查。
+
+使用草稿前请核对日期。工具按 UTC 从文件修改时间（`mtime`）提取日期，可能与拍摄日期不同。请同时检查标题、分组、手记和精选状态。已有清单可手动合并条目。如需直接使用整份默认草稿，在 `private/manifest.ts` 中写入以下一行。
+
+```ts
+export { default } from './manifest.draft'
+```
+
+手动添加条目时，可[参照示例导入本地文件](private.example/manifest.ts)，也可填写 HTTPS 地址。跨域媒体的重定向响应和最终响应都需要允许来自站点源的匿名 CORS 请求。只有明确公开的文件才应使用 `Access-Control-Allow-Origin: *`。
+
+如需使用 Motion Photo，将 `type` 设为 `'live-photo'`，填写 `photoSrc` 和 `videoSrc`，还可用 `photoTime` 指定时间点（秒）。阅读器只在用户主动播放时加载静音视频，播放失败时仍可查看静态照片。Apple Live Photo 同步计划在 M4 实现。
+
+## 预览与部署
 
 ```sh
-npm run personal:media -- prepare --input ./photos --output ./private/media
 npm run personal:check
-npm run build:personal
 npm run preview:personal
 ```
 
-目标文件已经存在时，工具不会覆盖 Manifest 草稿。请在使用草稿前确认日期、标题、分组和手记。远程媒体必须使用 HTTPS，并允许站点来源进行匿名 CORS 请求。HEIC 应在线下转换，因为浏览器原生支持不稳定。
+`personal:check` 会校验内容，构建一次 `dist-personal/`，并生成 Git 忽略的校验文件 `.ctm-personal.sha256`。预览或部署时直接使用这份产物，无需重新构建。修改后请重新运行检查。
 
-Motion Photo 可以提供静态照片、视频和可选时间点。视频只在阅读器主动播放时加载。Apple 专用 Live Photo 同步留待后续里程碑。
-
-## 部署
-
-三个环境保持独立。
-
-- GitHub Pages 是公开合成 Demo。
-- Cloudflare Workers Static Assets 是 Personal 主平台。
-- VPS 上的 Nginx 是 Personal 备用平台。
-
-个人 hostname 只作为本地部署输入，不出现在公开 README 或公开配置中。公开 Wrangler 配置不包含 custom domain route。Personal 部署脚本会在上传版本前检查现有 Worker mapping。
-
-```sh
-npm run build:demo
-npx wrangler deploy --dry-run
-npm run build:personal
-npx wrangler --config wrangler.personal.jsonc deploy --dry-run
-```
-
-远程操作前请阅读[部署与回滚指南](deploy/README.md)。不要把 `dist-personal/` 上传到公开 Demo Worker，也不要在发布流程中修改 DNS。
+Personal 以 Cloudflare Workers Static Assets 为主部署平台，以 VPS 上的 Nginx 为备用平台。主机名只在本地配置。切勿将 `dist-personal/` 发布到 GitHub Pages。上传前请阅读[部署与回滚指南](deploy/README.md)。发布时请勿修改 DNS。
 
 ## 隐私
 
-公开仓库只保留合成媒体和虚构手记。禁止提交以下内容。
+请将以下文件和信息保留在 Git 之外。
 
 - `private/`
 - `.env*`
 - `.dev.vars*`
 - `dist-personal/`
+- `.ctm-personal.sha256`
 - 私人 URL、PIN、凭据和 API token
 
-`noindex`、`robots.txt`、Soft PIN 和 Git ignore 都不是访问控制。真正的隐私保护需要同时在站点和媒体源上使用服务端授权。
+删除或忽略文件不会清除 Git 历史中的旧副本。公开仓库前请检查提交历史，并轮换任何已泄露的凭据。
+
+Soft PIN 让清单和场景在解锁后才加载。访问者仍可检查前端配置、分享媒体直链。PIN、`noindex` 和 `robots.txt` 都无法限制访问。请在站点和媒体源上同时实施服务端授权。
 
 ## 灵感与致谢
 
-[docs/REFERENCES.md](docs/REFERENCES.md) 区分设计灵感、实现研究和随项目发布的资源。参考项目用于视觉和工程决策，不是运行时依赖。
+| 参考 | 研究内容或使用方式 |
+| --- | --- |
+| Timo8848、moleculemmeng020425 | 螺旋照片布局、粒子和辉光 |
+| particle-cinema | 场景组织与粒子响应 |
+| Canvas UI、React Bits | 渐显、缎带轮廓和卡片反馈 |
+| Envelope-reveal、3D-Love-Letter | 火漆、纸张层次和展开时序 |
+| Cormorant Garamond、DM Sans、Caveat | 本地字体，均采用 SIL OFL 1.1 |
+
+[参考记录](docs/REFERENCES.md)列明固定提交，并区分设计灵感、实现研究和随项目发布的资源。
 
 ## 路线图
 

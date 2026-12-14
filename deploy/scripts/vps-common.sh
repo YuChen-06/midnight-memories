@@ -1,16 +1,34 @@
-: "${VPS_TARGET:?Set VPS_TARGET to the verified SSH alias}"
-: "${VPS_HOSTNAME:?Set VPS_HOSTNAME to the confirmed HTTPS vhost}"
-: "${VPS_OS_HOSTNAME:?Set VPS_OS_HOSTNAME to the verified output of hostname}"
-[[ $VPS_TARGET =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ && ! $VPS_TARGET =~ ^[0-9.]+$ ]]
-[[ $VPS_OS_HOSTNAME =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]
-[[ $VPS_HOSTNAME =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$ ]]
-[[ $VPS_HOSTNAME != christmas-tree-memory.example.com ]]
-if [[ -n ${PERSONAL_HOSTNAME:-} ]]; then
-  [[ $VPS_HOSTNAME != "$PERSONAL_HOSTNAME" ]]
-fi
 root=/var/www/christmas-tree-memory
 
+reject_placeholder() {
+  case ".$1." in
+    *.*example.*|*.*test.*|*.*invalid.*|*.*localhost.*|*.*placeholder.*|*.*sample.*|*.*demo.*|*.*replace-*.*|*.*your-*.*|*.*confirmed-*.*)
+      return 1
+      ;;
+  esac
+}
+
+validate_hostname() {
+  [[ $1 =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$ ]]
+  reject_placeholder "$1"
+}
+
+validate_vps_environment() {
+  : "${VPS_TARGET:?Set VPS_TARGET to the verified SSH alias}"
+  : "${VPS_HOSTNAME:?Set VPS_HOSTNAME to the confirmed HTTPS vhost}"
+  : "${VPS_OS_HOSTNAME:?Set VPS_OS_HOSTNAME to the verified output of hostname}"
+  : "${PERSONAL_HOSTNAME:?Set PERSONAL_HOSTNAME to the confirmed Personal hostname}"
+  [[ $VPS_TARGET =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ && ! $VPS_TARGET =~ ^[0-9.]+$ ]]
+  [[ $VPS_OS_HOSTNAME =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]
+  reject_placeholder "$VPS_OS_HOSTNAME"
+  validate_hostname "$VPS_HOSTNAME"
+  validate_hostname "$PERSONAL_HOSTNAME"
+  [[ $VPS_HOSTNAME != "$PERSONAL_HOSTNAME" ]]
+  [[ ${VPS_OS_HOSTNAME,,} != "$PERSONAL_HOSTNAME" ]]
+}
+
 vps_ssh() {
+  validate_vps_environment
   ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_TARGET" "$@"
 }
 
@@ -20,18 +38,28 @@ entry_path() {
 
 personal_digest() (
   set -euo pipefail
-  [[ -d $1 && ! -L $1 ]]
-  cd "$1"
+  directory=$1
+  [[ -d $directory && ! -L $directory ]]
+  cd "$directory"
   unsafe="$(find . ! -type d ! -type f -print -quit)"
   [[ -z $unsafe && ! -e demo && -d assets && -s index.html ]]
   entry="$(entry_path .)"
   [[ -s .$entry ]]
   grep -Fxq 'Disallow: /' robots.txt
   grep -Eq '<meta name="robots" content="noindex[, "]' index.html
-  find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d ' ' -f1
+  digest="$(find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d ' ' -f1)"
+  if [[ $directory == dist-personal ]]; then
+    [[ ! -e .ctm-personal.sha256 ]]
+    [[ -f ../.ctm-personal.sha256 && ! -L ../.ctm-personal.sha256 ]]
+    [[ $(wc -l < ../.ctm-personal.sha256) -le 1 ]]
+    expected="$(<../.ctm-personal.sha256)"
+    [[ $expected =~ ^[0-9a-f]{64}$ && $expected == "$digest" ]]
+  fi
+  printf '%s\n' "$digest"
 )
 
 check_release() {
+  validate_vps_environment
   [[ $2 =~ ^$root/releases/[0-9]{14}-[0-9a-f]{64}$ ]]
   {
     declare -f entry_path personal_digest

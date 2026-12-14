@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-personal/
 dist-sample/
+.ctm-personal.sha256
 .env*
 .dev.vars*
 .wrangler/
