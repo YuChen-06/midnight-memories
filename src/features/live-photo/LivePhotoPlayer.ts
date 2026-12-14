@@ -2,7 +2,7 @@ import type { LivePhotoMemory } from '../../content/manifest'
 
 export function mountLivePhoto(host: HTMLElement, memory: LivePhotoMemory) {
   const button = document.createElement('button')
-  button.textContent = 'Play Live Photo'
+  button.textContent = 'Play Motion Photo'
   const video = document.createElement('video')
   video.preload = 'none'
   video.muted = true

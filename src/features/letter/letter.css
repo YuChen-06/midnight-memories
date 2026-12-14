@@ -1,4 +1,14 @@
+@import '@fontsource/cormorant-garamond/latin-500.css';
+
+@font-face {
+  font-family: Caveat;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./caveat-latin.woff2') format('woff2');
+}
+
 #letter {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.17' filter='url(%23n)'/%3E%3C/svg%3E");
   width: 100%;
   height: 100dvh;
   max-width: none;
@@ -7,12 +17,12 @@
   border: 0;
   border-radius: 0;
   overflow: hidden;
-  background: radial-gradient(ellipse at center, #0c213880, #020917d9);
-  backdrop-filter: blur(7px);
+  background: radial-gradient(ellipse at center, #19324a2b, #020917bd);
+  backdrop-filter: blur(10px);
 }
 #letter[open] { display: grid; place-items: center }
 #letter::backdrop { background: transparent; backdrop-filter: none }
-#letter .close, #skip-letter { top: 12px; height: 42px; z-index: 5 }
+#letter .close, #skip-letter { top: max(12px, env(safe-area-inset-top)); height: 42px; z-index: 5 }
 #letter .close { width: 42px }
 #skip-letter {
   position: absolute;
@@ -27,8 +37,7 @@
 #skip-letter:hover { border-color: var(--gold) }
 .letter-stage {
   position: relative;
-  width: min(540px, 92vw);
-  margin-top: 46px;
+  width: min(572px, 92vw);
   perspective: 1200px;
   pointer-events: none;
 }
@@ -36,58 +45,68 @@
   position: absolute;
   inset: 0;
   margin: auto;
-  width: 78%;
-  aspect-ratio: 1.55;
-  border: 1px solid #b68a4a;
+  width: min(78%, 94dvh);
+  aspect-ratio: 1.54;
   border-radius: 5px;
   pointer-events: auto;
 }
 .letter-envelope {
-  background: linear-gradient(145deg, #ad7840, #ffedc4);
-  box-shadow: 0 22px 50px #0006;
+  background: var(--grain), linear-gradient(145deg, #8e5e33, #edcf9a);
+  box-shadow: 0 3px #bf945d, 0 24px 52px #0007;
 }
 .letter-flap {
   z-index: 3;
-  border-color: transparent;
   transform-origin: top;
+  filter: drop-shadow(0 6px 6px #572e125c);
 }
 .letter-flap::before, .letter-flap::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(165deg, #fff8df, #e5bd80);
-  clip-path: polygon(0 0, 100% 0, 100% 4%, 50% 65%, 0 4%);
+  background: var(--grain), linear-gradient(165deg, #fffae8, #f2d9ae);
+  clip-path: polygon(0 0, 100% 0, 100% 2%, 52% 60%, 50% 61%, 48% 60%, 0 2%);
 }
 .letter-flap::after {
-  background: linear-gradient(145deg, #bd8a41, #ffe5a8, #94632f);
-  clip-path: polygon(0 0, 50% 61%, 100% 0, 100% 1%, 50% 62%, 0 1%);
+  background: linear-gradient(145deg, #916021, #eac581, #83531e);
+  clip-path: polygon(2% 0, 50% 57%, 98% 0, 98.6% 0, 50% 57.7%, 1.4% 0);
 }
 .letter-flap span {
   position: absolute;
   z-index: 1;
-  inset: 45% 0 auto;
+  inset: 44% 0 auto;
   margin: auto;
-  width: 17%;
+  width: 19%;
   aspect-ratio: 1;
   display: grid;
   place-items: center;
-  border-radius: 48% 53% 47% 51%;
-  color: #ffe1a3;
-  background: radial-gradient(circle at 34% 24%, #d35d50, #7d182c 68%, #aa4638);
-  box-shadow: inset 0 0 0 5px #841c2d, inset 0 0 0 7px #eebb7e, 0 4px 9px #47192077;
-  font-size: clamp(18px, 4vw, 32px);
+  border-radius: 49% 51% 46% 54% / 54% 45% 55% 46%;
+  background: var(--grain), radial-gradient(circle at 38% 20%, #dd7464, #9c2733 48%, #6d1020 70%, #cb4f49);
+  box-shadow: inset 2px 3px 4px #ffa994a6, inset -2px -3px 3px #520e1f99, 0 5px 8px #47192094;
 }
+.letter-flap span::before {
+  content: '';
+  position: absolute;
+  inset: 11%;
+  border: 2px solid #edc37d;
+  border-radius: 50%;
+  box-shadow: inset 1px 4px 6px #48041e91, 0 1px 2px #4a031f;
+}
+.letter-flap svg { width: 50%; fill: #ffe7ab; stroke: none; filter: drop-shadow(0 2px 1px #590f1f) }
 .letter-pocket {
   z-index: 2;
   clip-path: polygon(0 0, 50% 56%, 100% 0, 100% 100%, 0 100%);
-  background:
-    conic-gradient(from 125deg at 50% 44%, #e9c995, #fff4d8 109deg, #cca166 110deg, transparent 112deg),
-    linear-gradient(115deg, #ffefcb, #e0b67c);
+  background: var(--grain), linear-gradient(115deg, #ffedc7, #dab27a);
+  box-shadow: inset 0 0 0 6px #f1d9af, inset 0 0 0 7px #bc8b4c;
+}
+.letter-pocket::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--grain), linear-gradient(155deg, #fff8df, #ecd1a1);
+  clip-path: polygon(0 100%, 50% 39%, 100% 100%);
+  box-shadow: inherit;
 }
 .letter-sheet { position: relative; z-index: 1; pointer-events: auto }
-@media (max-height: 540px) {
-  .letter-stage { width: min(92vw, 92dvh) }
-}
 .letter-folds {
   position: absolute;
   inset: 0;
@@ -96,51 +115,100 @@
   perspective: 1100px;
 }
 .letter-folds div {
-  background: linear-gradient(#ecd8b4, #fff7df 12%, #fff3d6 90%, #ead6b1);
-  box-shadow: 0 5px 14px #36180238;
+  background: var(--grain), linear-gradient(#ead4ac, #fff9e9 12%, #fff6df 90%, #eddcbd);
+  box-shadow: 0 6px 18px #381a0c45;
 }
 .letter-folds :first-child { transform-origin: bottom; z-index: 2 }
 .letter-folds :last-child { transform-origin: top; z-index: 1 }
 .letter-paper {
-  --gold: #84442c;
+  --pine: #23453e;
+  --serif: 'Cormorant Garamond', 'Noto Serif SC', 'Songti SC', SimSun, Georgia, serif;
+  --brass: #875731;
+  --space: clamp(16px, 2.8dvh, 26px);
   position: relative;
-  max-height: calc(100dvh - 94px);
+  max-height: calc(100dvh - 68px);
   overflow: auto;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
   color-scheme: light;
-  color: #493326;
-  padding: clamp(26px, 5vw, 48px);
+  scrollbar-width: thin;
+  scrollbar-color: #a28766 transparent;
+  color: #40382f;
+  padding: clamp(24px, 4.6dvh, 44px) clamp(28px, 7vw, 64px);
   background:
-    linear-gradient(transparent 33%, #b9955717 33.3%, #fff9 33.5%, transparent 34% 66%, #b9955717 66.5%, #fff9 66.8%, transparent 67%),
-    radial-gradient(ellipse at 40% 35%, #fffbef, #faebca);
-  border-radius: 3px;
-  outline: 1px solid #bc955b99;
-  outline-offset: -12px;
-  box-shadow: 0 24px 70px #0008, inset 0 0 0 8px #fff3d7;
+    var(--grain),
+    radial-gradient(ellipse at 44% 35%, #fffcf3, #f7eedb 75%, #ecdbba);
+  border-radius: 2px;
+  outline: 1px solid #ae874d73;
+  outline-offset: -13px;
+  box-shadow: 0 1px 0 #e9d3b0, 0 28px 85px #0009, inset 0 0 18px #b78c5f24;
 }
-.letter-paper:focus-visible { outline: 2px solid var(--gold) }
+.letter-paper:focus-visible { outline: 2px solid var(--pine) }
+.letter-winter svg {
+  width: auto;
+  height: clamp(40px, 7dvh, 60px);
+  max-width: 100%;
+  margin: auto;
+  stroke: none;
+}
 .letter-kicker, .letter-paper dt {
-  color: #84562f;
+  color: var(--brass);
   font-size: 10px;
   letter-spacing: .21em;
   text-transform: uppercase;
 }
-.letter-kicker::before { content: '✦'; margin-right: 9px; font-size: 16px }
-#letter-title { font-size: clamp(34px, 5vw, 50px); margin: 12px 0 22px }
+.letter-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  margin-top: 12px;
+  text-align: center;
+}
+.letter-kicker::before, .letter-kicker::after {
+  content: '';
+  width: 32px;
+  border-top: 1px solid #ad7f46a1;
+}
+#letter-title {
+  color: var(--pine);
+  font-size: clamp(32px, min(8.9vw, 6.1dvh), 52px);
+  letter-spacing: -.035em;
+  text-align: center;
+  text-wrap: balance;
+  margin: 9px 0 var(--space);
+}
 #letter p, .letter-paper dd {
   color: inherit;
-  font: 17px/1.58 Georgia, serif;
+  font: 500 21px/1.42 var(--serif);
   white-space: pre-wrap;
 }
-#letter-body { margin-top: 10px }
+#letter #letter-greeting, #letter #letter-signature {
+  color: var(--pine);
+  font: 500 29px/1.15 Caveat, var(--serif);
+}
+#letter-body { margin-top: 8px; text-wrap: pretty }
 .letter-paper dl {
   display: grid;
-  gap: 12px;
-  padding: 17px 0;
-  margin: 21px 0;
-  border-block: 1px solid #ba925969;
+  gap: 7px;
+  padding: calc(var(--space) * .64) 0;
+  margin: var(--space) 0;
+  border-block: 1px solid #b4925e73;
 }
-.letter-paper dl div { display: grid; grid-template-columns: 70px 1fr; align-items: baseline }
-.letter-paper dd { margin: 0; font-size: 16px; line-height: 1.4 }
-#letter #letter-signature { color: #882f34; font: 600 28px/1.2 var(--serif); margin-top: 14px }
+.letter-paper dl div { display: grid; grid-template-columns: 21% 1fr; align-items: baseline }
+.letter-paper dd { margin: 0; font: 600 21px/1.2 var(--serif); color: var(--pine) }
+#letter #letter-closing { font-style: italic }
+#letter #letter-signature {
+  color: #872e35;
+  font-size: 36px;
+  margin-top: 7px;
+  text-align: right;
+  padding-right: 4%;
+}
+@media (max-width: 710px) {
+  .letter-stage { margin-top: 44px }
+  .letter-paper { max-height: calc(100dvh - 88px - env(safe-area-inset-top)) }
+  #letter p { font-size: 19px; line-height: 1.42 }
+  .letter-paper dl div { grid-template-columns: 60px 1fr }
+  .letter-paper dd { font-size: 19px }
+}

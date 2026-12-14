@@ -64,18 +64,23 @@ export function createRibbon() {
       uniform float time;
       void main() {
         vec3 normal = normalize(cross(dFdx(point), dFdy(point)));
-        float glint = pow(abs(dot(normal,normalize(vec3(.45,.25,1.)))), 9.);
-        float wave = .5 + .5*sin(coords.x*51. - time*.54 + coords.y*.54);
-        float edge = smoothstep(.62, .94, abs(coords.y));
-        vec3 gold = mix(vec3(.43,.112,.008), vec3(1.35,.61,.12), .35 + .38*wave + .22*coords.y);
-        gold += vec3(1.,.77,.36) * (edge*1.23 + glint*.59 + .29*pow(wave, 10.));
-        gl_FragColor = vec4(gold * (.14 + .86*smoothstep(-.63,.32,facing)),1.);
+        vec3 halfway = normalize(normalize(-point) + normalize(vec3(-.5, .8, 1.)));
+        float glint = pow(abs(dot(normal, halfway)), 8.);
+        float fold = sin(coords.x * 51. - time * .36);
+        float band = coords.y - .48 * fold;
+        float sheen = exp(-band * band * 4.) * (.26 + .52 * glint);
+        vec3 satin = mix(vec3(.44,.125,.025), vec3(1.,.52,.14), .48 + .21 * fold + .29 * coords.y);
+        satin += vec3(1.,.77,.46) * sheen;
+        float aa = min(.25, .5 * fwidth(coords.y));
+        float edge = smoothstep(.84 - aa, .94 + aa, abs(coords.y));
+        vec3 gold = mix(satin, vec3(1.55,1.04,.4) * (.94 + .32 * glint), edge);
+        gl_FragColor = vec4(gold * (.15 + .85 * smoothstep(-.63,.32,facing)), 1.);
       }`,
   })
   const mesh = new Mesh(geometry, material)
   const random = seeded(42)
   const dust = new InstancedMesh(new OctahedronGeometry(), new MeshBasicMaterial({ color: 0xffcf71 }), 1550)
-  dust.material.color.multiplyScalar(2.4)
+  dust.material.color.multiplyScalar(1.55)
   const matrix = new Matrix4()
   const fractions = Array.from({ length: dust.count }, () => Math.sqrt(random())).sort((left, right) => left - right)
   for (let index = 0; index < dust.count; index++) {

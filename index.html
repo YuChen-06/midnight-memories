@@ -8,9 +8,8 @@
     <title>Christmas Tree Memory — A Little Christmas World</title>
   </head>
   <body>
-    <main class="arriving">
-      <button id="skip" hidden>Skip Intro <span data-icon="next"></span></button>
-      <canvas tabindex="-1" aria-label="A Christmas tree of glowing particles. Select a photo or explore a collection below."></canvas>
+    <main class="arriving" inert>
+      <canvas tabindex="-1" aria-label="A Christmas tree of glowing particles. Select a photo or use Memories to explore."></canvas>
       <header>
         <div class="brand">
           <img src="%BASE_URL%star.svg" alt="" width="51" height="61" />
@@ -20,13 +19,17 @@
           </div>
         </div>
         <div class="tools">
-          <button id="invitation" hidden class="circle" aria-label="Open invitation" data-icon="letter"></button>
           <button id="motion" class="circle" aria-label="Pause motion" data-icon="pause"></button>
           <button id="help" class="circle" aria-label="How to explore" data-icon="help"></button>
           <button id="fullscreen" class="circle" aria-label="Enter fullscreen" data-icon="expand"></button>
         </div>
       </header>
       <footer>
+        <button id="memories" popovertarget="index"><span data-icon="index"></span>Memories</button>
+        <div id="index" popover>
+          <nav aria-label="Memory collections"></nav>
+          <button id="invitation" hidden><span data-icon="letter"></span>Open invitation</button>
+        </div>
         <section id="collection" hidden aria-label="Open collection">
           <button id="back"><span data-icon="back"></span>Back to tree</button>
           <strong id="group-title" aria-live="polite"></strong>
@@ -34,11 +37,10 @@
           <button id="open">Open photo</button>
           <button id="page-next" class="circle" data-icon="next" aria-label="Next page"></button>
         </section>
-        <nav aria-label="Memory collections"></nav>
         <div class="hints">
           <span data-icon="drag"></span> Drag to rotate
           <i></i><span data-icon="mouse"></span> Scroll to zoom
-          <i></i><span data-icon="pointer"></span> Click a photo
+          <i></i><span data-icon="pointer"></span> Explore the gold symbols
         </div>
       </footer>
       <div id="tip" role="tooltip" hidden></div>
@@ -52,7 +54,8 @@
       <img src="%BASE_URL%star.svg" alt="" width="48" />
       <h2 id="guide-title">Explore the tree</h2>
       <p>Drag to turn the tree and scroll to move closer. Select a hanging photo to read its story.</p>
-      <p>Choose a gold symbol or a collection below to unfold its memories. Choose the same collection again to return to the tree.</p>
+      <p>Choose a gold symbol to unfold a collection. Choose another to switch, or the same one to return to the tree.</p>
+      <p>Open Memories for a keyboard-accessible index. Choose Open photo to start reading.</p>
       <p>Use the arrow keys to turn the pages of a memory. Press Escape to go back.</p>
     </dialog>
     <dialog id="viewer" aria-labelledby="title">
@@ -80,13 +83,13 @@
       <button class="close circle" data-icon="close" aria-label="Close invitation"></button>
       <button id="skip-letter" type="button">Skip animation</button>
       <div class="letter-paper">
-        <span class="letter-kicker">A hidden invitation</span>
+        <span class="letter-kicker">From the midnight tree</span>
         <h2 id="letter-title"></h2>
         <p id="letter-greeting"></p>
         <p id="letter-body"></p>
         <dl>
-          <div><dt>Date</dt><dd id="letter-date"></dd></div>
-          <div><dt>Place</dt><dd id="letter-location"></dd></div>
+          <div><dt>When</dt><dd id="letter-date"></dd></div>
+          <div><dt>Where</dt><dd id="letter-location"></dd></div>
         </dl>
         <p id="letter-closing"></p>
         <p id="letter-signature"></p>

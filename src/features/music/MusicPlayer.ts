@@ -31,11 +31,9 @@ export function mountMusic(host: HTMLElement, config: MusicContent): () => void 
       </button>
     </div>
     <div id="music-controls">
-      <div class="music-player__transport">
-        <input data-action="progress" type="range" min="0" step="0.1" value="0" aria-label="Track progress">
-        <span data-role="time"></span>
-      </div>
+      <input data-action="progress" type="range" min="0" step="0.1" value="0" aria-label="Track progress">
       <div class="music-player__options">
+        <span data-role="time"></span>
         <button type="button" data-action="mute"></button>
         <input data-action="volume" type="range" min="0" max="100" aria-label="Volume">
         <button type="button" data-action="loop" aria-label="Loop track">
@@ -74,6 +72,7 @@ export function mountMusic(host: HTMLElement, config: MusicContent): () => void 
     mute.innerHTML = icon(`M3 9h4l5-4v14l-5-4H3z${waves}`)
     mute.setAttribute('aria-label', silent ? 'Unmute track' : 'Mute track')
     volume.value = String(Math.round(audio.volume * 100))
+    volume.style.setProperty('--fill', `${volume.value}%`)
     volume.setAttribute('aria-valuetext', `${volume.value}%`)
   }
 
@@ -82,6 +81,7 @@ export function mountMusic(host: HTMLElement, config: MusicContent): () => void 
     progress.disabled = !duration
     progress.max = String(duration)
     progress.value = String(audio.currentTime)
+    progress.style.setProperty('--fill', duration ? `${100 * audio.currentTime / duration}%` : '0%')
     time.textContent = `${formatTime(audio.currentTime)} / ${duration ? formatTime(duration) : '–:––'}`
     progress.setAttribute('aria-valuetext', time.textContent)
   }

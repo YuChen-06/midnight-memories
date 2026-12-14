@@ -11,7 +11,8 @@ test('Pages production build in Chromium', async context => {
   const config = { mode: 'pages', build: { outDir }, logLevel: 'error' }
   context.after(() => rm(outDir, { recursive: true, force: true }))
   await build(config)
-  const server = await preview({ ...config, preview: { host: '127.0.0.1', port: 0 } })
+  const local = { host: '127.0.0.1', port: 0 }
+  const server = await preview({ ...config, base: '/midnight-memories/', preview: local })
   context.after(() => server.close())
   const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH })
   context.after(() => browser.close())
@@ -27,34 +28,83 @@ test('Pages production build in Chromium', async context => {
   })
   const button = name => page.getByRole('button', { name, exact: true })
   const viewer = page.locator('#viewer')
-  const skip = page.locator('#skip')
+  const index = button('Memories')
+  const choose = async name => {
+    await index.click()
+    await button(name).click()
+  }
   const active = page.locator('nav [aria-pressed=true]')
-  const ready = () => page.locator('main:not(.arriving) nav button').first().waitFor()
+  const ready = () => page.locator('main:not(.arriving):not([inert]) #memories').waitFor()
   const frame = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
 
-  await context.test('intro finishes naturally and can be skipped', async () => {
+  await context.test('the same artifact loads at the root and on Pages', async () => {
+    assert.equal(new URL(url).pathname, '/midnight-memories/')
+    const root = await preview({ ...config, base: '/', preview: local })
+    const home = root.resolvedUrls.local[0]
+    const tab = await browser.newPage({ reducedMotion: 'reduce', deviceScaleFactor: .5 })
+    try {
+      const failures = []
+      tab.on('response', response => { if (!response.ok()) failures.push(response.url()) })
+      await tab.goto(home, { waitUntil: 'networkidle' })
+      await tab.click('#memories')
+      await tab.click('#invitation')
+      await tab.waitForSelector('#letter[data-letter-state=open]')
+      await tab.evaluate(() => document.fonts.ready)
+      assert.deepEqual(failures, [])
+      assert.equal(await (await tab.request.get(home)).text(), await (await tab.request.get(url)).text())
+    } finally {
+      await tab.close()
+      await root.close()
+    }
+  })
+
+  await context.test('a long frame does not extend the intro lock', async () => {
+    const tab = await browser.newPage({ deviceScaleFactor: .5 })
+    try {
+      await tab.clock.install()
+      await tab.goto(url)
+      await tab.waitForSelector('main.arriving canvas[style*="opacity"]')
+      await tab.clock.fastForward(6000)
+      assert.equal(await tab.locator('main').evaluate(main => main.inert), false)
+    } finally {
+      await tab.close()
+    }
+  })
+
+  await context.test('intro ignores pointer, wheel and keyboard until it finishes', async () => {
     await page.goto(url)
-    await skip.waitFor()
+    await page.waitForSelector('main.arriving[inert] canvas')
+    await page.mouse.click(730, 170)
+    await page.mouse.wheel(0, -320)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Tab')
+    assert.ok(await page.locator('main').evaluate(main => main.inert && !main.contains(document.activeElement)))
     await ready()
-    assert.equal(await skip.isVisible(), false)
+    assert.equal(await page.locator('nav').isVisible(), false)
+    assert.equal(await active.count(), 0)
     assert.equal(await page.locator('#fallback').isVisible(), false)
     assert.equal(await page.locator('canvas').count(), 1)
     assert.equal(await page.title(), 'Christmas Tree Memory — A Little Christmas World')
     assert.equal([...requests].filter(path => path.endsWith('-sm.webp')).length, 10)
     assert.ok(requests.has(url + 'star.svg') && requests.has(url + 'midnight.webp'))
-    await page.reload()
-    await skip.click()
-    await ready()
-    assert.equal(await skip.isVisible(), false)
+    await page.mouse.move(730, 170)
+    await page.getByRole('tooltip', { name: 'First Snow' }).waitFor()
+    await page.mouse.click(730, 170)
+    assert.equal(await active.textContent(), 'First Snow')
+    await page.keyboard.press('Escape')
   })
 
   await context.test('rapid switching, toggle, dialog during opening and focus', async () => {
-    await button('First Snow').click()
-    await button('First Snow').click()
+    await choose('First Snow')
+    await choose('First Snow')
     assert.equal(await active.count(), 0)
     await page.locator('nav button').evaluateAll(buttons => {
       for (const index of [1, 2, 1, 1, 4, 0]) buttons[index].click()
     })
+    assert.equal(await active.textContent(), 'First Snow')
+    await index.click()
+    await page.keyboard.press('Escape')
+    await page.locator('#index').waitFor({ state: 'hidden' })
     assert.equal(await active.textContent(), 'First Snow')
     await button('Open photo').click()
     assert.equal(await page.locator('#title').textContent(), 'The Porch Light')
@@ -64,20 +114,23 @@ test('Pages production build in Chromium', async context => {
     assert.equal(await active.textContent(), 'First Snow')
     await button('Back to tree').click()
     assert.equal(await active.count(), 0)
-    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'First Snow')
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'memories')
   })
 
   await context.test('letter loads on demand, skips and closes during an interrupted reveal', async () => {
     assert.ok(![...requests].some(path => /Letter-|MusicPlayer-|SoftAccessGate-|\.mp3/.test(path)))
     const invitation = page.locator('#invitation')
+    await index.click()
     await invitation.evaluate(button => { button.click(); button.click() })
     await page.click('#skip-letter')
     await page.waitForSelector('#letter[data-letter-state=open]')
+    await page.evaluate(() => document.fonts.ready)
+    assert.ok([...requests].some(path => /caveat-latin-.*\.woff2$/.test(path)))
     assert.equal(await page.locator('#letter-title').innerText(), 'A small invitation')
     await page.keyboard.press('Escape')
     await page.locator('#letter').waitFor({ state: 'hidden' })
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'invitation')
-    await invitation.click()
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'memories')
+    await choose('Open invitation')
     await button('Close invitation').click()
     await page.locator('#letter').waitFor({ state: 'hidden' })
     assert.equal(await page.locator('.letter-stage').count(), 0)
@@ -99,6 +152,10 @@ test('Pages production build in Chromium', async context => {
     await page.getByLabel('Volume').press('End')
     await button('Pause track').click()
     assert.ok(await audio.evaluate(track => track.volume === 1 && !track.muted && track.paused))
+    await button('Collapse music player').click()
+    assert.equal(await page.isVisible('#music-controls'), false)
+    await button('Expand music player').click()
+    assert.equal(await audio.count(), 1)
   })
 
   await context.test('reduced motion, ribbon picking, on-demand loading and drag threshold', async () => {
@@ -106,7 +163,7 @@ test('Pages production build in Chromium', async context => {
     requests.clear()
     await page.reload({ waitUntil: 'networkidle' })
     await ready()
-    assert.equal(await skip.isVisible(), false)
+    assert.equal(await page.locator('#skip').count(), 0)
     const photos = () => [...requests].filter(path => path.includes('/demo/'))
     assert.equal(photos().length, 10)
     assert.ok(photos().every(path => path.endsWith('-sm.webp')))
@@ -117,7 +174,7 @@ test('Pages production build in Chromium', async context => {
       .filter(entry => entry.name.endsWith('-sm.webp')).length === 18)
     assert.ok(photos().every(path => path.endsWith('-sm.webp')))
     await frame()
-    await page.mouse.click(121, 474)
+    await page.mouse.click(121, 590)
     await viewer.waitFor()
     await page.locator('#photo').evaluate(image => image.decode())
     assert.ok(requests.has(url + 'demo/01.webp'))
@@ -139,6 +196,23 @@ test('Pages production build in Chromium', async context => {
     await page.mouse.up()
     assert.equal(await viewer.isVisible(), false)
     assert.ok([...requests].every(path => path.startsWith(url)))
+  })
+
+  await context.test('all ribbon markers stay clickable above an open collection', async () => {
+    await page.reload({ waitUntil: 'networkidle' })
+    await ready()
+    await frame()
+    await page.mouse.click(730, 170)
+    for (const [left, top, name] of [
+      [646, 240, 'Getaways'], [822, 290, 'Together'], [875, 389, 'Christmas'],
+      [804, 507, 'After Hours'], [726, 168, 'First Snow'],
+    ]) {
+      await frame()
+      await page.mouse.click(left, top)
+      assert.equal(await active.textContent(), name)
+    }
+    await page.mouse.click(726, 168)
+    assert.equal(await active.count(), 0)
   })
 
   await context.test('envelope picking and restoring a manually orbited and zoomed camera', async () => {
@@ -163,7 +237,10 @@ test('Pages production build in Chromium', async context => {
     await page.mouse.move(60, 120)
     const adjusted = await view()
     assert.ok(!initial.equals(adjusted))
-    await button('Open invitation').click()
+    await choose('First Snow')
+    await button('Back to tree').click()
+    assert.ok(adjusted.equals(await view()), 'Closing the collection must restore the camera')
+    await choose('Open invitation')
     await page.waitForSelector('#letter[data-letter-state=open]')
     await page.keyboard.press('Escape')
     assert.ok(adjusted.equals(await view()), 'Camera must return to the same framing')
@@ -174,6 +251,30 @@ test('Pages production build in Chromium', async context => {
     await Promise.all([page.waitForEvent('domcontentloaded'), preload()])
     await ready()
     assert.equal(await preload(), true)
+  })
+  await context.test('reduced motion settles an in-flight intro and WebGL fallback keeps the index', async () => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.reload()
+    await page.waitForSelector('main.arriving[inert] canvas')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.waitForSelector('main:not(.arriving):not([inert])', { timeout: 3000 })
+    await page.addInitScript(() => {
+      const context = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        return type === 'webgl2' ? null : context.call(this, type, ...args)
+      }
+    })
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.reload()
+    await ready()
+    assert.ok(await page.isVisible('#fallback'))
+    await index.press('Enter')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await viewer.waitFor()
+    await page.keyboard.press('Escape')
+    await viewer.waitFor({ state: 'hidden' })
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'memories')
   })
   assert.deepEqual(errors, [])
 })
@@ -226,6 +327,7 @@ test('synthetic personal build defers the scene, handles CORS and falls back to 
   assert.ok(!requests.some(path => /three-|manifest-|launch-|versioned\/|LivePhotoPlayer/.test(path)))
   await page.keyboard.type('12345')
   await page.click('[data-key="6"]')
+  await page.click('#memories')
   await page.click('nav button')
   assert.equal(await page.isVisible('#music'), false)
   await page.click('#open')
@@ -237,7 +339,7 @@ test('synthetic personal build defers the scene, handles CORS and falls back to 
   await decode()
   assert.equal(requests.filter(path => path.includes('/versioned/')).length, 2)
   assert.ok(!requests.some(path => path.endsWith('.mov')))
-  await page.click('#live button')
+  await page.getByRole('button', { name: 'Play Motion Photo' }).click()
   await page.getByText('Motion unavailable').waitFor()
   assert.ok(await page.isVisible('#photo'))
   const previous = await page.locator('video').elementHandle()

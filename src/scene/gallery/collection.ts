@@ -15,6 +15,8 @@ export function createCollection(
   const cards: Mesh[] = []
   const progress = { value: 0 }
   const decoration = { amount: 1 }
+  const treeView = camera.position.clone()
+  const galleryView = new Vector3()
   let mounted: Mesh | undefined
   let transition: gsap.core.Timeline | undefined
 
@@ -27,7 +29,6 @@ export function createCollection(
 
   function mount(memories: Memory[], marker: Mesh) {
     pulseOrigin.copy(marker.position)
-    camera.worldToLocal(origin.copy(marker.position))
     for (const memory of memories) {
       const frame = ornaments.photo(memory)
       frame.userData.zoom = 1
@@ -38,11 +39,18 @@ export function createCollection(
 
   function show(marker: Mesh | undefined, memories: Memory[], reduced: boolean, settled: () => void) {
     transition?.kill()
+    if (decoration.amount === 1) {
+      treeView.copy(camera.position)
+      galleryView.set(0, -1.85, 0).addScaledVector(camera.getWorldDirection(origin), -21)
+    }
     const replacing = mounted !== marker || cards[0]?.userData.memory !== memories[0]
     const fold = replacing ? progress.value * .53 : 0
     transition = gsap.timeline({
       paused: true,
-      onUpdate: layout,
+      onUpdate() {
+        camera.position.lerpVectors(galleryView, treeView, decoration.amount)
+        layout()
+      },
       onComplete: () => {
         transition = undefined
         settled()
@@ -69,9 +77,10 @@ export function createCollection(
   }
 
   function layout() {
-    if (!cards.length) return
+    if (!mounted || !cards.length) return
+    camera.worldToLocal(origin.copy(mounted.position))
     const span = 2 * Math.tan(MathUtils.degToRad(camera.fov / 2))
-    const step = Math.min(span * .244, span * camera.aspect * .92 / cards.length)
+    const step = Math.min(span * .18, span * camera.aspect * .92 / cards.length)
     for (let index = 0; index < cards.length; index++) {
       const frame = cards[index]
       const offset = index - (cards.length - 1) / 2
@@ -83,7 +92,7 @@ export function createCollection(
       const width = step * distance * .87 * MathUtils.smoothstep(phase, 0, .8) * frame.userData.zoom
       frame.position.set(
         MathUtils.lerp(origin.x * start, step * offset * distance, move),
-        MathUtils.lerp(origin.y * start, span * distance * (ratio ** 2 * .15 - .15), move),
+        MathUtils.lerp(origin.y * start, span * distance * (ratio ** 2 * .135 - .265), move),
         -distance,
       )
       frame.scale.set(width, width * 1.17, width)

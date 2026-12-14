@@ -21,6 +21,8 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   const guide = element<HTMLDialogElement>('#instructions')
   const toolbar = element('#collection')
   const nav = element('nav')
+  const indexPanel = element('#index')
+  const memories = element('#memories')
   const tip = element('#tip')
   const fallback = element('#fallback')
   const image = element<HTMLImageElement>('#photo')
@@ -58,7 +60,10 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   })
   const finishIntro = playIntro(scene, motion.matches)
   invitation.hidden = !experience.letter.enabled
-  invitation.onclick = () => openLetter(invitation)
+  invitation.onclick = () => {
+    indexPanel.hidePopover()
+    openLetter(memories)
+  }
 
   async function openLetter(trigger: HTMLElement) {
     if (!experience.letter.enabled || !navigation.openLetter()) return
@@ -89,7 +94,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   }
   if (!scene) {
     fallback.hidden = false
-    fallback.textContent = 'The 3D tree needs WebGL 2. You can still browse the memories below.'
+    fallback.textContent = 'The 3D tree needs WebGL 2. Open Memories to browse the stories.'
     pause.hidden = true
     element('.hints').hidden = true
     element('#help').hidden = true
@@ -99,7 +104,11 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     setIcon(button, group.icon)
     button.append(group.title)
     button.setAttribute('aria-pressed', 'false')
-    button.onclick = () => select(group)
+    button.onclick = () => {
+      indexPanel.hidePopover()
+      memories.focus({ preventScroll: true })
+      select(group)
+    }
     nav.append(button)
     return button
   })
@@ -119,7 +128,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     })
     toolbar.hidden = !navigation.group
     element('.hints').hidden = !!navigation.group
-    if (!navigation.group && previous) groups[manifest.groups.indexOf(previous)].focus()
+    if (!navigation.group && previous) memories.focus({ preventScroll: true })
     showPage()
   }
 
@@ -240,7 +249,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   element('#previous').onclick = () => openMemory(navigation.photo! - 1)
   element('#next').onclick = () => openMemory(navigation.photo! + 1)
   function key(event: KeyboardEvent) {
-    if (letterSession) return
+    if (letterSession || indexPanel.matches(':popover-open')) return
     if (navigation.state === 'memory-detail') {
       if (event.key === 'ArrowLeft') openMemory(navigation.photo! - 1)
       if (event.key === 'ArrowRight') openMemory(navigation.photo! + 1)
@@ -284,6 +293,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     gsap.killTweensOf(image)
     viewer.close()
     guide.close()
+    indexPanel.hidePopover()
     scene?.dispose()
     nav.replaceChildren()
     document.removeEventListener('fullscreenchange', syncFullscreen)

@@ -10,7 +10,7 @@ export function createParticles(snow = false) {
   const positions: number[] = []
   const colors: number[] = []
   const traits: number[] = []
-  const palette = [0x1273f2, 0x00eed0, 0x21c8ff, 0xb4eeff, 0xffb64e].map(hex => new Color(hex))
+  const palette = [0x286cff, 0x04efd9, 0x20c5ff, 0xdceaff, 0xffbf61].map(hex => new Color(hex))
   const { height, radius } = settings
   const count = snow ? settings.snow : settings.particles
   for (let index = 0; index < count; index++) {
@@ -18,9 +18,9 @@ export function createParticles(snow = false) {
     const size = random() ** 4
     if (snow) {
       positions.push((random() - .5) * 25, random() * 13 - 6.5, random() * 17 - 9)
-      if (phase < .12) colors.push(1, .54, .19)
-      else colors.push(.75, .88, 1)
-      traits.push(4.5 + 10 * size, phase, .22 + random() ** 3 * .78)
+      if (phase < .12) colors.push(1, .6, .24)
+      else colors.push(.72, .86, 1)
+      traits.push(4 + 9 * size, phase, .2 + random() ** 3 * .68)
       continue
     }
     const level = random() ** .61
@@ -34,11 +34,13 @@ export function createParticles(snow = false) {
     const azimuth = angle + reach * .42 + (random() - .5) * (.26 + drift)
     const droop = .95 * reach ** 1.55 - .23 * reach ** 8
     const elevation = height / 2 - tip * height + (.68 - droop) * (.45 + tip * .56) + .27 * (1 - tip)
-    positions.push(distance * Math.sin(azimuth), elevation + (random() - .5) * (.32 + drift), distance * Math.cos(azimuth))
+    const lift = random() - .5
+    positions.push(distance * Math.sin(azimuth), elevation + lift * (.32 + drift), distance * Math.cos(azimuth))
     const hue = random()
     const color = palette[hue < .09 ? 4 : hue < .24 ? 3 : hue < .52 ? 2 : hue < .76 ? 1 : 0]
     colors.push(color.r, color.g, color.b)
-    traits.push(5.7 + size * 10, phase, (.18 + 1.4 * size + random() * .44) * (.38 + reach ** 2))
+    const branchLight = .94 + .23 * Math.sin(angle * 3 + tip * 11) + lift * .83
+    traits.push(5.7 + size * 10, phase, (.22 + 1.28 * size + random() * .44) * (.31 + reach ** 2) * branchLight)
   }
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
@@ -63,17 +65,20 @@ export function createParticles(snow = false) {
       uniform float time, scale, pulse, reveal;
       uniform vec3 origin;
       varying vec3 light;
-      varying float sparkle;
+      #ifdef SNOW
+        varying float focus;
+      #else
+        varying float sparkle;
+      #endif
       void main() {
         vec3 pos = position;
         float phase = traits.y * 62.83;
         float wave = sin(time * (1.2 + traits.y) + phase);
-        float brightness = traits.z * (0.78 + 0.25 * wave);
+        float brightness = traits.z * (0.82 + 0.19 * wave);
         #ifdef SNOW
           pos.y = mod(pos.y + 6.5 - time * (0.12 + traits.y * 0.22), 13.0) - 6.5;
-          pos.x += sin(time * 0.42 + phase) * 0.38;
+          pos.x += sin(time * 0.36 + phase) * 0.32 + sin(time * 0.19 + pos.y) * 0.12;
           brightness *= reveal;
-          sparkle = 0.0;
         #else
           if (reveal < 1.0) {
             float delay = 0.29 * traits.y + 0.21 * smoothstep(-3., 3., pos.y);
@@ -86,27 +91,40 @@ export function createParticles(snow = false) {
           float force = pulse * exp(-distance(origin, pos) * 1.35);
           pos.xz *= 1.0 + 0.012 * sin(time + pos.y) + force * 0.14;
           pos.y += wave * 0.028 + 0.48 * force;
-          brightness += 3.0 * force;
-          sparkle = step(0.931, traits.y) * smoothstep(-0.4,1.0,wave);
+          brightness += 1.8 * force;
+          sparkle = step(0.93, traits.y) * smoothstep(-0.15, 1.0, wave);
         #endif
         vec4 view = modelViewMatrix * vec4(pos,1.);
         gl_Position = projectionMatrix * view;
-        gl_PointSize = traits.x * scale * 14.0 / max(2.0,-view.z) * (1.0 + sparkle * 1.9);
-        light = color * brightness;
+        gl_PointSize = traits.x * scale * 14.0 / max(2.0,-view.z);
+        #ifdef SNOW
+          focus = smoothstep(6.0, 13.0, -view.z);
+          light = color * brightness * mix(0.34, 1.0, focus);
+        #else
+          float depth = smoothstep(-1.3, 1.05, view.z - modelViewMatrix[3].z);
+          light = color * brightness * mix(vec3(.21, .24, .32), vec3(1.2), depth);
+          gl_PointSize *= 1.0 + sparkle * 1.55;
+        #endif
       }`,
     fragmentShader: `
       varying vec3 light;
-      varying float sparkle;
+      #ifdef SNOW
+        varying float focus;
+      #else
+        varying float sparkle;
+      #endif
       void main() {
         vec2 uv = abs(gl_PointCoord - 0.5) * 2.0;
         float radius = length(uv);
-        float halo = exp(-radius * 4.5) * 0.48;
-        float core = 1.0 - smoothstep(0.12,0.39,radius * (1.0 + sparkle * 1.9));
         #ifdef SNOW
-          core = exp(-radius * radius * 10.0) * .75;
+          float glow = exp(-radius * radius * mix(5.0, 14.0, focus));
+        #else
+          float core = 1.0 - smoothstep(0.12, 0.4, radius * (1.0 + sparkle * 1.55));
+          float halo = exp(-radius * 4.5) * 0.42;
+          float flare = sparkle * exp(-min(uv.x, uv.y) * 22.0) * max(0.0, 1.0 - radius);
+          float glow = core + halo + flare;
         #endif
-        float flare = sparkle * exp(-min(uv.x,uv.y)*24.0) * (1.0-radius) * 1.6;
-        gl_FragColor = vec4(light * (core + halo + max(0.0,flare)),1.);
+        gl_FragColor = vec4(light * glow, 1.);
       }`,
   })
   const points = new Points(geometry, material)

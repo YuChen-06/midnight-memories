@@ -160,11 +160,10 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
     camera.getWorldDirection(direction)
     for (const badge of markers) {
       const selected = active === badge.userData.group
-      badge.material.depthTest = !!active
       badge.quaternion.copy(camera.quaternion)
-      badge.scale.setScalar(selected ? .62 : hovered === badge ? .56 : .46)
+      badge.scale.setScalar((selected ? .62 : hovered === badge ? .56 : .46) * (active ? 1.25 : 1))
       badge.material.color.setScalar(selected || hovered === badge ? 2.4 : 1)
-      badge.material.opacity = active && !selected ? 0 : 1
+      badge.material.opacity = active && !selected && hovered !== badge ? .84 : 1
     }
     ornaments.forEach(({ hanger, frame, pendulum }, index) => {
       hanger.visible = !active

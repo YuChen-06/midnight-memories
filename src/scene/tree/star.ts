@@ -19,27 +19,30 @@ export function createStar() {
   geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3))
   geometry.setIndex(faces)
   const star = new Mesh(geometry, new MeshStandardMaterial({
-    color: 0xffce65, emissive: new Color(0xffa322), emissiveIntensity: .86, flatShading: true,
+    color: 0xffd887, emissive: new Color(0xffaa38), emissiveIntensity: .52, flatShading: true,
   }))
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 512
   const context = canvas.getContext('2d')!
   context.translate(256, 256)
   const glow = context.createRadialGradient(0, 0, 0, 0, 0, 256)
-  glow.addColorStop(0, '#fffde5')
-  glow.addColorStop(.12, '#ffd76868')
-  glow.addColorStop(.32, '#da913226')
-  glow.addColorStop(.62, '#8356190c')
-  glow.addColorStop(.84, '#4c310708')
+  glow.addColorStop(0, '#fff5c9b0')
+  glow.addColorStop(.09, '#ffdb8059')
+  glow.addColorStop(.26, '#ffb95427')
+  glow.addColorStop(.55, '#e696370c')
   glow.addColorStop(1, '#00000000')
   context.fillStyle = glow
   context.fillRect(-256, -256, 512, 512)
+  const ray = context.createLinearGradient(0, 0, 0, 194)
+  ray.addColorStop(0, '#fff1c54d')
+  ray.addColorStop(1, '#ffe19700')
+  context.fillStyle = ray
   for (let index = 0; index < 8; index++) {
     context.rotate(Math.PI / 4)
     context.beginPath()
-    context.moveTo(-4, 0)
-    context.lineTo(0, index % 2 ? 254 : 152)
-    context.lineTo(4, 0)
+    context.moveTo(-3, 0)
+    context.lineTo(0, index % 2 ? 194 : 122)
+    context.lineTo(3, 0)
     context.fill()
   }
   const map = new CanvasTexture(canvas)

@@ -67,7 +67,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     star, tree, snow, ribbon.mesh, ornaments.root)
   const composer = new EffectComposer(renderer)
   composer.addPass(new RenderPass(scene, camera))
-  composer.addPass(new UnrealBloomPass(new Vector2(1, 1), .094, .08, 1.04))
+  composer.addPass(new UnrealBloomPass(new Vector2(1, 1), .08, .08, 1.06))
   composer.addPass(new OutputPass())
 
   const listeners = new AbortController()
@@ -88,11 +88,14 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   let time = 0
 
   function pick(event: PointerEvent) {
-    if (collection.transition || modal || lost || intro.ornaments < 1) return
+    if (modal || lost) return
     pointer.set(event.clientX / canvas.clientWidth * 2 - 1, 1 - event.clientY / canvas.clientHeight * 2)
     ray.setFromCamera(pointer, camera)
     intersections.length = 0
-    ray.intersectObjects(collection.group ? collection.cards : ornaments.hits, false, intersections)
+    if (collection.group || collection.transition) {
+      ray.intersectObjects(ornaments.markers, false, intersections)
+      if (!collection.transition) ray.intersectObjects(collection.cards, false, intersections)
+    } else ray.intersectObjects(ornaments.hits, false, intersections)
     const badge = intersections.find(hit => hit.object.userData.group &&
       hit.uv && Math.hypot(hit.uv.x - .5, hit.uv.y - .5) < .46)
     return badge?.object ?? intersections.find(hit => hit.object === letter?.hit || hit.object.userData.memory)?.object
@@ -181,7 +184,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   function render(now: number) {
     const delta = Math.min(.08, (now - last) / 1000)
     last = now
-    if (!paused && !modal) time += delta
+    if (!paused && (!modal || intro.ornaments < 1)) time += delta
     if (controls.enabled) {
       controls.autoRotate = !paused && !interacting && !hovered && now > resumeAt
       controls.update(delta)
@@ -192,16 +195,14 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     const { group: mounted, decoration } = collection
     ornaments.update(camera, time, hovered, mounted)
     letter?.update(camera, time, hovered === letter.hit, intro.ornaments * decoration.amount)
-    if (decoration.amount > 0 || intro.ornaments < 1) {
+    if (decoration.amount > 0) {
       for (let index = 0; index < hangers.length; index++) {
         const hanger = hangers[index]
         const phase = intro.ornaments * 1.55 - .55 * index / Math.max(1, hangers.length - 1)
         hanger.visible = decoration.amount > 0 && phase > 0
         hanger.scale.setScalar(MathUtils.smoothstep(phase, 0, 1) * decoration.amount)
       }
-      for (const marker of ornaments.markers) {
-        if (marker.userData.group !== mounted) marker.material.opacity = intro.ornaments * decoration.amount
-      }
+      for (const marker of ornaments.markers) marker.material.opacity *= intro.ornaments
     }
     composer.render(delta)
   }

@@ -17,7 +17,6 @@ canvas { display: block; width: 100vw; height: 100dvh; cursor: grab }
 canvas:active { cursor: grabbing }
 .arriving { background: #040b19 }
 .arriving :is(canvas, .brand img, h1, .brand p, .tools, footer) { opacity: 0 }
-.arriving :is(.tools, nav) { pointer-events: none }
 .arriving #music { visibility: hidden }
 #invitation, #music-toggle { color: var(--gold) }
 #music-toggle {
@@ -26,21 +25,6 @@ canvas:active { cursor: grabbing }
   right: clamp(24px, 3.3vw, 74px);
 }
 #startup-error { position: fixed; inset: 40% 10% auto; text-align: center; z-index: 10 }
-#skip {
-  position: fixed;
-  bottom: clamp(25px, 5vh, 65px);
-  right: clamp(24px, 3.3vw, 74px);
-  z-index: 1;
-  padding: 12px 18px;
-  color: var(--gold);
-  background: var(--glass);
-  border: 1px solid var(--line);
-  border-radius: 30px;
-  font-size: 13px;
-  letter-spacing: .055em;
-}
-#skip:is(:hover,:focus-visible) { border-color: var(--gold) }
-#skip svg { width: 15px; height: 15px }
 svg { display: block; stroke: currentColor; stroke-width: 1.55; fill: none; stroke-linecap: round; stroke-linejoin: round }
 button {
   display: inline-flex;
@@ -57,7 +41,7 @@ button {
 }
 button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px }
 button:hover, button[aria-pressed="true"] { background: #ecc67b21; color: var(--gold) }
-.circle, nav, #collection, #tip {
+.circle, #index, #collection, #tip {
   border: 1px solid var(--line);
   background: var(--glass);
   backdrop-filter: blur(18px);
@@ -73,7 +57,7 @@ header {
   align-items: center;
   justify-content: space-between;
 }
-.brand, .tools, nav, .hints, #collection, .paging { display: flex; align-items: center }
+.brand, .tools, .hints, #collection, .paging { display: flex; align-items: center }
 .brand { gap: 13px; text-shadow: 0 2px 16px #0008 }
 .brand img { filter: drop-shadow(0 0 8px #ffb64161) }
 h1 { font: 600 clamp(28px, 2.4vw, 43px)/1 var(--serif); letter-spacing: -.035em }
@@ -84,7 +68,7 @@ h1 { font: 600 clamp(28px, 2.4vw, 43px)/1 var(--serif); letter-spacing: -.035em 
   color: var(--gold);
 }
 .brand p { margin: 9px 0 0 2px }
-.tools, nav, #collection { gap: 12px; pointer-events: auto }
+.tools, #memories, #index, #collection { gap: 12px; pointer-events: auto }
 .tools button { position: relative }
 .tools button::after, #tip {
   font-size: 12px;
@@ -107,36 +91,50 @@ h1 { font: 600 clamp(28px, 2.4vw, 43px)/1 var(--serif); letter-spacing: -.035em 
 #help svg { stroke-width: 2 }
 #tip { position: fixed; left: 0; top: 0 }
 footer {
-  bottom: clamp(18px, 3.5vh, 48px);
+  bottom: clamp(20px, 4vh, 48px);
   inset-inline: 0;
   display: grid;
-  justify-items: center;
-  gap: clamp(12px, 2.2vh, 26px);
-  padding-bottom: calc(15px + clamp(12px, 2.2vh, 26px));
+  place-items: center;
+  min-height: 42px;
 }
-nav, #collection {
+#memories {
+  position: absolute;
+  left: clamp(24px, 3.3vw, 74px);
+  height: 42px;
+  padding: 0 15px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--glass);
+  font-size: 13px;
+}
+#memories svg, #memories:is(:hover,:focus-visible) { color: var(--gold) }
+#memories:hover { border-color: var(--gold) }
+#index {
+  margin: 0;
+  inset: auto auto calc(clamp(20px, 4vh, 48px) + 54px) clamp(24px, 3.3vw, 74px);
+  border-radius: 21px;
+  color: inherit;
+  max-height: 70dvh;
+  overflow: auto;
+  min-width: 210px;
+}
+#index, #collection {
   padding: 7px;
   gap: 0;
   box-shadow: inset 0 1px 1px #ffebc40d, 0 6px 35px #0004;
   background: linear-gradient(180deg,#1b2d4299,#05101eab), #04102099;
 }
-nav button, #back, #open {
+#index button, #back, #open {
   height: 44px;
   padding: 0 clamp(12px, 1.62vw, 32px);
   border-radius: 40px;
   position: relative;
 }
-nav button + button::before {
-  content: '';
-  height: 16px;
-  border-left: 1px solid #ffefcb30;
-  position: absolute;
-  left: 0;
-}
+#index button { display: flex; justify-content: start; width: 100%; gap: 15px; border-radius: 14px }
+#invitation { margin-top: 6px }
+nav:has(+ #invitation:not([hidden])) { border-bottom: 1px solid var(--line); padding-bottom: 6px }
 nav svg, .paging, #back svg { color: var(--gold) }
 .hints {
-  position: absolute;
-  bottom: 0;
   gap: 8px;
   font-size: 12px;
   color: #c4cfdf;
@@ -191,10 +189,9 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
   .brand img { width: 28px }
   .tools { gap: 5px }
   .circle { width: 34px; height: 34px }
-  nav, #collection { max-width: 97vw; overflow: auto; padding: 5px }
-  nav button { flex-direction: column; font-size: 10px; padding: 0 7px; gap: 4px }
-  .hints { font-size: 10px; gap: 4px }
-  .hints i { margin: 0 3px }
+  #collection { max-width: 97vw; overflow: auto; padding: 5px; margin-bottom: 54px }
+  #memories { bottom: 0 }
+  .hints { display: none }
   #group-title { font-size: 11px }
   #viewer[open] { grid-template-columns: 1fr; gap: 28px }
   .print { width: min(90%, 36vh); margin: auto }
