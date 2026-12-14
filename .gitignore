@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-personal/
+dist-sample/
 .env*
 .dev.vars*
 .wrangler/

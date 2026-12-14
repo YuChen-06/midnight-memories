@@ -18,6 +18,14 @@ canvas:active { cursor: grabbing }
 .arriving { background: #040b19 }
 .arriving :is(canvas, .brand img, h1, .brand p, .tools, footer) { opacity: 0 }
 .arriving :is(.tools, nav) { pointer-events: none }
+.arriving #music { visibility: hidden }
+#invitation, #music-toggle { color: var(--gold) }
+#music-toggle {
+  position: fixed;
+  bottom: clamp(20px, 4vh, 48px);
+  right: clamp(24px, 3.3vw, 74px);
+}
+#startup-error { position: fixed; inset: 40% 10% auto; text-align: center; z-index: 10 }
 #skip {
   position: fixed;
   bottom: clamp(25px, 5vh, 65px);
@@ -162,12 +170,17 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
   gap: 6%;
 }
 .print {
+  position: relative;
   padding: 3% 3% 10%;
   background: #fff9ed;
   transform: rotate(-3deg);
   box-shadow: 0 10px 25px #0006;
 }
-#photo, #unavailable { display: grid; place-items: center; width: 100%; aspect-ratio: 1; background: #122239; object-fit: cover }
+#photo, #unavailable { display: grid; place-items: center; width: 100%; aspect-ratio: 1; background: #122239; object-fit: contain }
+#full { margin-top: 14px; color: var(--gold); padding: 6px 0 }
+#live { position: absolute; inset: 3% 3% auto; aspect-ratio: 1 }
+#live video { width: 100%; height: 100%; object-fit: contain; background: #122239 }
+#live button { position: absolute; bottom: 12px; left: 12px; border-radius: 20px; background: var(--glass); padding: 8px 14px }
 .paging { gap: 17px; margin-top: 36px; font-size: 13px; font-variant-numeric: tabular-nums }
 #fallback { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); max-width: 420px; text-align: center }
 @media (max-width: 780px) {

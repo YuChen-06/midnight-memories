@@ -1,0 +1,146 @@
+.soft-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: safe center;
+  padding: 16px;
+  outline: none;
+  overflow: auto;
+  color: #fff8ea;
+  background:
+    radial-gradient(circle at 18% 22%, #aecbff91 .6px, transparent 1.3px) 0 0 / 93px 107px,
+    radial-gradient(circle at 78% 16%, #f8d493 1px, #ffca7140 1.5px, transparent 5px) 0 0 / 263px 227px,
+    radial-gradient(circle at 84% 75%, #ddecff95 1px, transparent 2px) 0 0 / 177px 193px,
+    radial-gradient(circle at 35% 82%, #f8d49398 .8px, transparent 1.5px) 0 0 / 139px 157px,
+    radial-gradient(ellipse at 50% 38%, #15385d, #040b19 75%);
+}
+.soft-gate::before {
+  position: absolute;
+  width: min(88vw, 82dvh);
+  aspect-ratio: 1;
+  content: '';
+  border: 1px solid #f9dfa81f;
+  border-radius: 50%;
+  box-shadow: 0 0 90px #3974b526, 0 0 0 28px #97c6ff04;
+  pointer-events: none;
+}
+.soft-gate__card {
+  position: relative;
+  width: min(420px, 100%);
+  padding: clamp(16px, 4dvh, 36px) clamp(20px, 7vw, 48px);
+  border: 1px solid #f9dfa85c;
+  border-radius: 30px;
+  background: radial-gradient(ellipse at top, #234462a8, transparent 55%), #07172bdb;
+  box-shadow: 0 30px 100px #0009, inset 0 1px 0 #fff4;
+  backdrop-filter: blur(20px) saturate(125%);
+  text-align: center;
+}
+.soft-gate__star {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 10px;
+  color: var(--gold);
+  font: 34px/1 Georgia, serif;
+  text-shadow: 0 0 18px #ffc574ad;
+}
+.soft-gate__star::before, .soft-gate__star::after {
+  content: '';
+  width: 56px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line));
+}
+.soft-gate__star::after { transform: rotate(180deg) }
+.soft-gate__kicker {
+  color: var(--gold);
+  font-size: 10px;
+  letter-spacing: .25em;
+  text-transform: uppercase;
+}
+.soft-gate__title {
+  margin: 14px 0 9px;
+  font: 600 clamp(38px, 8vw, 58px)/.98 var(--serif);
+}
+.soft-gate__prompt {
+  max-width: 280px;
+  margin: 0 auto;
+  color: #c3d0df;
+  line-height: 1.6;
+}
+.soft-gate__status {
+  font-family: ui-monospace, monospace;
+  display: block;
+  min-height: 21px;
+  margin: 12px 0 16px;
+  color: var(--gold);
+  font-size: 12px;
+}
+.soft-gate[data-status='error'] .soft-gate__status { color: #ffc4ac }
+.soft-gate[data-status='unlocked'] .soft-gate__status {
+  color: #bfe8cb;
+}
+.soft-gate__digits {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: clamp(16px, 3dvh, 26px) 0 0;
+}
+.soft-gate__digit {
+  width: 12px;
+  height: 12px;
+  border: 1px solid #ddecff76;
+  border-radius: 50%;
+  transition: background .16s, box-shadow .16s;
+}
+.soft-gate__digit[data-filled='true'] {
+  border-color: var(--gold);
+  background: var(--gold);
+  box-shadow: 0 0 16px #f8d49370;
+}
+.soft-gate__keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.soft-gate__keypad button {
+  min-height: clamp(44px, 7dvh, 56px);
+  border: 1px solid #ddecff30;
+  border-radius: 16px;
+  color: #fff8ea;
+  background: #081a2d91;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+}
+.soft-gate__keypad button:is(:hover, :focus-visible):enabled {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: #ecc67b21;
+}
+.soft-gate__keypad button:enabled:active { background: #ecc67b42 }
+.soft-gate__keypad button:disabled {
+  cursor: default;
+  opacity: .46;
+}
+.soft-gate__keypad :is(#gate-reset, #gate-backspace) {
+  color: #bac9da;
+  font-size: 12px;
+}
+@keyframes soft-gate-unlock {
+  35% { border-color: var(--gold); box-shadow: 0 0 70px #ffcb8040 }
+  to { opacity: 0; transform: translateY(-10px) scale(1.02) }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .soft-gate__keypad button { transition: transform .14s ease, background .2s ease }
+  .soft-gate__keypad button:active { transform: scale(.94) }
+  .soft-gate[data-status='unlocked'] .soft-gate__card {
+    animation: soft-gate-unlock .5s ease-in-out forwards;
+  }
+}
+@media (max-height: 640px) {
+  .soft-gate__star { display: none }
+  .soft-gate__title { margin-top: 5px; font-size: 36px }
+  .soft-gate__keypad { gap: 6px }
+}

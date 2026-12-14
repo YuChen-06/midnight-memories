@@ -10,6 +10,7 @@ export class Navigation {
   page = 0
   photo?: number
   help = false
+  private letter = false
 
   constructor(manifest: Manifest) {
     this.manifest = manifest
@@ -17,6 +18,7 @@ export class Navigation {
   }
 
   get state() {
+    if (this.letter) return 'letter'
     if (this.photo !== undefined) return 'memory-detail'
     return this.help ? 'help' : this.phase
   }
@@ -27,6 +29,7 @@ export class Navigation {
   }
 
   toggle(group: MemoryGroup) {
+    if (this.letter) return
     if (this.group === group) return this.back()
     this.group = group
     this.photos = this.manifest.memories.filter(memory => memory.groupId === group.id)
@@ -35,6 +38,7 @@ export class Navigation {
   }
 
   turnPage(direction: number) {
+    if (this.letter) return false
     const next = this.page + direction
     if (!this.group || next < 0 || next * this.pageSize >= this.photos.length) return false
     this.page = next
@@ -47,12 +51,20 @@ export class Navigation {
   }
 
   openPhoto(index: number) {
+    if (this.letter) return
     this.photo = (index + this.photos.length) % this.photos.length
     return this.photos[this.photo]
   }
 
+  openLetter() {
+    if (this.letter || this.help || this.photo !== undefined) return false
+    this.letter = true
+    return true
+  }
+
   back() {
-    if (this.photo !== undefined) this.photo = undefined
+    if (this.letter) this.letter = false
+    else if (this.photo !== undefined) this.photo = undefined
     else if (this.help) this.help = false
     else if (this.group) {
       this.group = undefined

@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "#memories": ["./private/manifest.ts"],
+      "#experience": ["./private/config.ts"],
+      "#entry": ["./src/personal.ts"]
+    }
+  },
+  "include": ["src", "private/*.ts", "vite.config.ts"]
+}

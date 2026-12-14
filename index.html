@@ -20,6 +20,7 @@
           </div>
         </div>
         <div class="tools">
+          <button id="invitation" hidden class="circle" aria-label="Open invitation" data-icon="letter"></button>
           <button id="motion" class="circle" aria-label="Pause motion" data-icon="pause"></button>
           <button id="help" class="circle" aria-label="How to explore" data-icon="help"></button>
           <button id="fullscreen" class="circle" aria-label="Enter fullscreen" data-icon="expand"></button>
@@ -42,7 +43,10 @@
       </footer>
       <div id="tip" role="tooltip" hidden></div>
       <section id="fallback" hidden role="status"></section>
+      <div id="music" hidden><button id="music-toggle" class="circle" aria-label="Open music player" data-icon="music"></button></div>
     </main>
+    <div id="access-gate" hidden></div>
+    <p id="startup-error" role="alert" hidden>Could not load this experience. Check the content or reload the page.</p>
     <dialog id="instructions" aria-labelledby="guide-title">
       <button class="close circle" data-icon="close" aria-label="Close"></button>
       <img src="%BASE_URL%star.svg" alt="" width="48" />
@@ -56,12 +60,14 @@
       <div class="print">
         <img id="photo" alt="" crossorigin="anonymous" />
         <div id="unavailable" hidden>Image unavailable</div>
+        <div id="live" hidden></div>
       </div>
       <article>
         <div aria-live="polite">
           <time></time>
           <h2 id="title"></h2>
           <p id="note"></p>
+          <button id="full" hidden>View full size</button>
         </div>
         <div class="paging">
           <button class="circle" id="previous" data-icon="previous" aria-label="Previous memory"></button>
@@ -69,6 +75,22 @@
           <button class="circle" id="next" data-icon="next" aria-label="Next memory"></button>
         </div>
       </article>
+    </dialog>
+    <dialog id="letter" aria-labelledby="letter-title">
+      <button class="close circle" data-icon="close" aria-label="Close invitation"></button>
+      <button id="skip-letter" type="button">Skip animation</button>
+      <div class="letter-paper">
+        <span class="letter-kicker">A hidden invitation</span>
+        <h2 id="letter-title"></h2>
+        <p id="letter-greeting"></p>
+        <p id="letter-body"></p>
+        <dl>
+          <div><dt>Date</dt><dd id="letter-date"></dd></div>
+          <div><dt>Place</dt><dd id="letter-location"></dd></div>
+        </dl>
+        <p id="letter-closing"></p>
+        <p id="letter-signature"></p>
+      </div>
     </dialog>
     <noscript>Enable JavaScript to explore Christmas Tree Memory.</noscript>
     <script type="module" src="/src/main.ts"></script>

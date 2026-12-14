@@ -1,9 +1,45 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { build, resolveConfig } from 'vite'
+import { build, createServer, resolveConfig } from 'vite'
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { CatmullRomCurve3, Vector3 } from 'three'
 import { createOrnaments } from '../src/scene/ornaments/ornaments.ts'
 import demo from '../src/content/demo.ts'
+
+test('demo dev server blocks private raw files, images and personal outputs', async context => {
+  const root = await mkdtemp(join(tmpdir(), 'memory-dev-'))
+  context.after(() => rm(root, { recursive: true, force: true }))
+  const files = ['private/config.ts', 'private/lake.webp', 'dist-personal/index.html']
+  for (const path of files) {
+    await mkdir(join(root, path.split('/')[0]), { recursive: true })
+    await writeFile(join(root, path), 'test fixture')
+  }
+  const server = await createServer({
+    root, configFile: resolve('vite.config.ts'), mode: 'demo', logLevel: 'silent',
+    server: { host: '127.0.0.1', port: 0 }, optimizeDeps: { noDiscovery: true },
+  })
+  context.after(() => server.close())
+  await server.listen()
+  for (const path of [...files, 'private/config.ts?raw']) {
+    const response = await fetch(server.resolvedUrls.local[0] + path)
+    assert.ok(response.status >= 400, path)
+    assert.ok(!(await response.text()).includes('test fixture'))
+  }
+})
+
+test('sample and public builds keep their module graphs and media separate', async () => {
+  for (const mode of ['demo', 'pages', 'sample']) {
+    const { output } = await build({ mode, logLevel: 'silent', build: { write: false } })
+    const modules = output.flatMap(chunk => chunk.moduleIds ?? []).join('\n')
+    assert.doesNotMatch(modules, /\/private\//)
+    assert.equal(modules.includes('/private.example/'), mode === 'sample')
+    assert.equal(modules.includes('/SoftAccessGate.ts'), mode === 'sample')
+    assert.equal(modules.includes('/src/content/demo.ts'), mode !== 'sample')
+    assert.equal(output.some(file => file.fileName.startsWith('versioned/')), mode === 'sample')
+  }
+})
 
 test('only personal selects private content and a separate output directory', async () => {
   for (const mode of ['demo', 'pages', 'personal']) {

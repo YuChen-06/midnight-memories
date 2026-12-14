@@ -13,12 +13,14 @@ import { createParticles } from '../scene/tree/particles'
 import { createStar } from '../scene/tree/star'
 import { createRibbon } from '../scene/ribbon/ribbon'
 import { createOrnaments } from '../scene/ornaments/ornaments'
+import { createLetterOrnament } from '../scene/ornaments/LetterOrnament'
 import { createCollection } from '../scene/gallery/collection'
 
 interface Events {
   settled: () => void
   group: (group: MemoryGroup) => void
   memory: (memory: Memory) => void
+  letter?: () => void
   hover: (title?: string, event?: PointerEvent) => void
   lost: (lost: boolean) => void
 }
@@ -53,6 +55,11 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   const ribbon = createRibbon()
   const ornaments = createOrnaments(manifest, ribbon.path)
   const hangers = ornaments.root.children.slice(ornaments.markers.length)
+  const letter = events.letter && createLetterOrnament(ribbon.path)
+  if (letter) {
+    ornaments.root.add(letter.root)
+    ornaments.hits.push(letter.hit)
+  }
   const { origin, pulse } = tree.material.uniforms
   const collection = createCollection(camera, ornaments, pulse, origin.value)
   const intro = { sky: 1, gather: 1, star: 1, ribbon: 1, ornaments: 1 }
@@ -88,7 +95,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     ray.intersectObjects(collection.group ? collection.cards : ornaments.hits, false, intersections)
     const badge = intersections.find(hit => hit.object.userData.group &&
       hit.uv && Math.hypot(hit.uv.x - .5, hit.uv.y - .5) < .46)
-    return badge?.object ?? intersections.find(hit => hit.object.userData.memory)?.object
+    return badge?.object ?? intersections.find(hit => hit.object === letter?.hit || hit.object.userData.memory)?.object
   }
 
   function hover(object?: Mesh, event?: PointerEvent) {
@@ -97,7 +104,8 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       canvas.style.cursor = object ? 'pointer' : ''
       if (collection.group) collection.hover(object, !reduced)
     }
-    events.hover(object?.userData.group?.title ?? object?.userData.memory?.title, event)
+    events.hover(object && object === letter?.hit ? 'Open invitation' :
+      object?.userData.group?.title ?? object?.userData.memory?.title, event)
   }
 
   function idle() {
@@ -130,6 +138,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     const hit = pick(event)
     if (hit?.userData.group) events.group(hit.userData.group)
     if (hit?.userData.memory) events.memory(hit.userData.memory)
+    if (hit && hit === letter?.hit) events.letter?.()
   }, options)
 
   function lockCamera() {
@@ -182,6 +191,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     star.quaternion.copy(camera.quaternion)
     const { group: mounted, decoration } = collection
     ornaments.update(camera, time, hovered, mounted)
+    letter?.update(camera, time, hovered === letter.hit, intro.ornaments * decoration.amount)
     if (decoration.amount > 0 || intro.ornaments < 1) {
       for (let index = 0; index < hangers.length; index++) {
         const hanger = hangers[index]
@@ -238,6 +248,19 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       else controls.enabled = !collection.group && !collection.transition
       collection.transition?.paused(open)
       idle()
+    },
+    focusLetter() {
+      if (!letter || collection.group || collection.transition || lost) return
+      const position = camera.position.clone()
+      const target = controls.target.clone()
+      const center = letter.hit.getWorldPosition(target.clone())
+      const closeUp = position.clone().sub(target).multiplyScalar(.48).add(center)
+      return (progress: number) => {
+        camera.position.lerpVectors(position, closeUp, progress)
+        controls.target.lerpVectors(target, center, progress)
+        camera.lookAt(controls.target)
+        camera.updateMatrixWorld()
+      }
     },
     dispose() {
       renderer.setAnimationLoop(null)

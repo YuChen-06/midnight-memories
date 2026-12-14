@@ -11,6 +11,7 @@ interface MemoryDetails {
   date: string
   note: string
   thumbnail: string
+  medium?: string
   image: string
   featured: boolean
 }
@@ -31,4 +32,42 @@ export type Memory = ImageMemory | LivePhotoMemory
 export interface Manifest {
   groups: MemoryGroup[]
   memories: Memory[]
+}
+
+function validMedia(source: string) {
+  if (!source?.trim() || source !== source.trim() || source.startsWith('//') || source.includes('\\')) return false
+  try {
+    const url = new URL(source, 'https://local.invalid')
+    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password
+  } catch {
+    return false
+  }
+}
+
+export function validateManifest(manifest: Manifest) {
+  const groups = new Set<string>()
+  const used = new Set<string>()
+  const ids = new Set<string>()
+  for (const group of manifest.groups) {
+    if (!group.id.trim() || !group.title.trim() || groups.has(group.id)) throw new Error('Invalid or duplicate group')
+    groups.add(group.id)
+  }
+  for (const memory of manifest.memories) {
+    if (!groups.has(memory.groupId)) throw new Error('Unknown group ID')
+    if (!memory.id.trim() || ids.has(memory.id)) throw new Error('Invalid or duplicate memory ID')
+    ids.add(memory.id)
+    used.add(memory.groupId)
+    if (!memory.title.trim() || typeof memory.note !== 'string' || typeof memory.featured !== 'boolean' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(memory.date) || !Number.isFinite(Date.parse(memory.date)) ||
+      new Date(memory.date).toISOString().slice(0, 10) !== memory.date) throw new Error('Invalid memory metadata')
+    if (!validMedia(memory.thumbnail) || !validMedia(memory.image) ||
+      (memory.medium !== undefined && !validMedia(memory.medium))) throw new Error('Missing or invalid image')
+    if (memory.type === 'live-photo') {
+      if (!validMedia(memory.photoSrc) || !validMedia(memory.videoSrc) ||
+        (memory.photoTime !== undefined && (!Number.isFinite(memory.photoTime) || memory.photoTime < 0))) {
+        throw new Error('Invalid Live Photo')
+      }
+    } else if (memory.type !== 'image') throw new Error('Unknown media type')
+  }
+  if (!groups.size || used.size !== groups.size) throw new Error('Empty collection')
 }

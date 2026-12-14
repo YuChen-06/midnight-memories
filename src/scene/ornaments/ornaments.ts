@@ -8,6 +8,12 @@ import { iconPath } from '../../content/icons.ts'
 interface Thumbnail {
   material: MeshBasicMaterial
   pending?: HTMLImageElement
+  prints: Set<Mesh>
+}
+
+function fitPrint(print: Mesh, image: HTMLImageElement) {
+  const ratio = image.naturalWidth / image.naturalHeight || 1
+  print.scale.set(.88 * Math.min(1, ratio), .88 / 1.17 * Math.min(1, 1 / ratio), 1)
 }
 
 export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
@@ -22,11 +28,11 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
   function thumbnail(url: string) {
     let entry = textures.get(url)
     if (!entry) {
-      entry = { material: new MeshBasicMaterial({ color: 0x163755 }) }
+      entry = { material: new MeshBasicMaterial({ color: 0x163755 }), prints: new Set() }
       textures.set(url, entry)
     }
     const { material } = entry
-    if (entry.pending || material.map) return material
+    if (entry.pending || material.map) return entry
     const image = new Image()
     entry.pending = image
     image.crossOrigin = 'anonymous'
@@ -41,17 +47,21 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
       material.map.needsUpdate = true
       material.color.set(0xffffff)
       material.needsUpdate = true
+      for (const print of entry.prints) fitPrint(print, image)
+      entry.prints.clear()
     }
     image.src = url
-    return material
+    return entry
   }
 
   function photo(memory: Memory) {
-    const material = thumbnail(memory.thumbnail)
+    const { material, prints } = thumbnail(memory.thumbnail)
     const frame = new Mesh(plane, paper)
     frame.scale.y = 1.17
     const image = new Mesh(plane, material)
     image.scale.set(.88, .88 / 1.17, 1)
+    if (material.map) fitPrint(image, material.map.image as HTMLImageElement)
+    else prints.add(image)
     image.position.set(0, .063, .01)
     frame.add(image)
     frame.userData.memory = memory
@@ -60,7 +70,11 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
 
   function release() {
     for (const [url, entry] of textures) {
-      if (retained.has(url)) continue
+      if (retained.has(url)) {
+        for (const print of entry.prints) if (!print.parent?.parent) entry.prints.delete(print)
+        continue
+      }
+      entry.prints.clear()
       if (entry.pending) {
         entry.pending.onload = entry.pending.onerror = null
         entry.pending.removeAttribute('src')
