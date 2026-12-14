@@ -39,9 +39,13 @@ The local milestone covers the particle tree, star, ribbon, ornaments, grouped b
 - Share runtime startup and a single development command. Verify the same synthetic artifact at both hosting paths and isolate gated builds.
 - Refresh both READMEs, screenshots, motion preview and pinned study notes.
 
-## M3.2 — Real personal content · pending
+## M3.2 — Real personal content · in progress
 
-Import real photos and notes locally, edit the letter and choose an authorized track. Review media access, confirm separate Cloudflare and VPS hostnames and validate TLS before activation. Keep real content out of the public demo and all synthetic previews.
+- M3.2.1 adds local media preparation, content-hashed image variants, Manifest drafts and media validation.
+- M3.2.2 keeps authoring file-based through the ignored Manifest and experience configuration, with a local check command.
+- M3.2.3 prepares separate Cloudflare Personal and VPS backup releases with mapping checks, cache validation and rollback.
+- Real photos, real notes, invitation text and authorized music remain operator-supplied inputs.
+- Keep real content out of the public Demo, GitHub Pages artifact and synthetic previews.
 
 ## M4 — Mobile and Live Photo compatibility
 

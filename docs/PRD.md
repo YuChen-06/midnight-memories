@@ -49,3 +49,18 @@ The public demo uses five collections, 50 synthetic memories and ten featured or
 ## Boundaries
 
 Desktop Chrome is the primary target. Physical mobile validation, Apple-specific Live Photo playback and real personal content remain pending. There is no backend, account system, analytics or hand tracking. There is no measured hardware claim.
+
+## M3.2 personal content
+
+- Local media preparation accepts JPEG, PNG, WebP, AVIF and HEIC, preserves aspect ratio and keeps originals outside generated web variants.
+- The local CLI generates hashed thumbnail, medium and full WebP files plus a non-destructive Manifest draft.
+- Personal authoring remains file-based through the ignored Manifest and experience configuration. No browser editor or upload backend is required.
+- Personal validation rejects unsafe remote HTTP media, missing local assets, symlinks and incomplete Live Photo pairs.
+- The public build remains synthetic and must not import `private/` or `dist-personal/`.
+
+## M3.2 deployment acceptance
+
+- Cloudflare Personal uses a separate Worker and a separately verified hostname.
+- Personal deployment checks the existing Worker mapping before upload and never changes DNS.
+- VPS deployment stages a content-hashed release, validates Nginx, switches `current` atomically and supports rollback.
+- Cloudflare authentication, hostname ownership, TLS and VPS destination must be verified before production activation.

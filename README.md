@@ -2,47 +2,63 @@
 
 **圣诞树 Memory · A Little Christmas World**
 
-[中文说明](README.zh-CN.md) · [Explore the current release on GitHub Pages](https://yuchen-06.github.io/midnight-memories/) · [Original Cloudflare demo](https://christmas.ychub.xyz/)
+[中文说明](README.zh-CN.md) · [Explore the synthetic Demo on GitHub Pages](https://yuchen-06.github.io/midnight-memories/) · [GitHub repository](https://github.com/YuChen-06/midnight-memories)
 
-Give someone a little winter world to explore. Turn the tree over a midnight lake, follow a gold symbol to a collection of photographs, then look for the sealed envelope among the prints. The public edition uses 50 synthetic illustrations with fictional dates and notes.
+Christmas Tree Memory is an interactive winter world built around a particle Christmas tree. Follow the golden ribbon, discover five memory collections, open synthetic photographs and find a sealed invitation hanging among the ornaments.
 
-![The tree with ten hanging prints and five ribbon markers](docs/screenshots/tree.webp)
+The public edition uses fictional content only. Personal photographs, notes, music, PIN values and hostnames stay in ignored local configuration.
 
-[Watch the tree, collection and invitation unfold in 9 seconds](docs/screenshots/tour.mp4)
+![The tree with hanging prints and five ribbon markers](docs/screenshots/tree.webp)
 
-| First Snow | A memory and its note |
+[Watch the tree, collection and invitation unfold](docs/screenshots/tour.mp4)
+
+| Collection view | Photo viewer |
 | --- | --- |
-| ![A curved row of winter scenes](docs/screenshots/collection.webp) | ![The Porch Light with the reader open](docs/screenshots/viewer.webp) |
+| ![A curved row of winter scenes](docs/screenshots/collection.webp) | ![A photo and note viewer](docs/screenshots/viewer.webp) |
 
 ## Features and controls
 
-The star lights up as 10,000 particles gather. A satin ribbon winds around the branches and ten prints settle into place. The 5.5-second introduction ignores accidental input. Enable reduced motion in your system to start immediately.
+- A seeded 10,000-particle Christmas tree with a star, snowfall, lake and ambient lights.
+- A satin golden ribbon carrying photo ornaments and five discoverable memory markers.
+- A compact Memories index for keyboard access and WebGL fallback.
+- A cinematic entrance that ignores accidental input and honors reduced motion.
+- An invite letter with a hanging envelope, wax seal and staged paper reveal.
+- An optional native audio player that loads only after an explicit Play action.
+- A separate Personal build with local media, optional Soft PIN and no indexing.
 
 | Action | How |
 | --- | --- |
-| Explore | Drag to orbit, scroll to zoom or use the pause button to stop idle motion. |
-| Open a collection | Hover a gold symbol for its name. Select it to unfold the photos below the tree. Choose another symbol to switch, or the same one to close. |
-| Read a story | Select a print or choose **Open photo**. Use ← and → to browse. Escape closes one layer. **Back to tree** restores your view. |
-| Navigate by keyboard | Tab to **Memories**, press Enter and Tab through the index. It also opens the reader without WebGL 2. |
-| Read the letter | Select the wax seal or **Memories → Open invitation**. Skip the unfolding or close at any time. |
-| Listen | Open the music control and choose Play to request the original 24-second synthesized loop. Seek, adjust volume, mute, repeat or collapse the widget. |
-
-![A sample invitation with an editable date, location and signature](docs/screenshots/letter.webp)
+| Explore | Drag to orbit and scroll to zoom. The pause control stops idle motion. |
+| Open a collection | Hover a gold marker for its name. Select it to unfold the memories. Select another marker to switch or select the active marker again to return to the tree. |
+| Read a memory | Select a settled photo. Use the previous and next controls to browse the current collection. Escape closes one layer. |
+| Open Memories | Tab to **Memories**, press Enter and move through the index with the keyboard. |
+| Read the invitation | Select the hanging envelope or choose **Open invitation** from Memories. |
+| Listen | Open the compact music control and choose Play. Audio has no autoplay. |
 
 ## Architecture
 
-Vite builds a vanilla TypeScript app for desktop Chrome. One Three.js scene handles orbit, picking and particles. GSAP animates the camera, prints and letter. Native HTML dialogs handle reading and focus. A shared startup function takes a typed content profile. Personal media stays in a separate build. See [architecture and measured bundle sizes](docs/ARCHITECTURE.md).
+The project keeps one Vite application, one Three.js renderer and one scene. Vanilla TypeScript owns the application state, Three.js owns the tree and ornaments, GSAP owns interruptible transitions, and native HTML owns dialogs, focus and fallback reading.
+
+Optional features load independently.
+
+- Letter uses a deferred module and local typography.
+- Music uses one native `HTMLAudioElement` with `preload="none"`.
+- Soft PIN loads before the Personal manifest and scene.
+- Motion Photo uses a still image with manual muted video playback and fallback.
+- Personal media uses shared texture requests and bounded thumbnail residency.
+
+See [the architecture document](docs/ARCHITECTURE.md) for lifecycle details and measured build information.
 
 ## Quick start
 
-Use Node.js 24 and npm. In the project directory, run the following commands.
+Use Node.js 24 and npm.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite in desktop Chrome. Keep development and preview servers on loopback.
+Open the local URL in desktop Chrome.
 
 ```sh
 npm run check
@@ -51,81 +67,100 @@ npm run build
 npm run preview
 ```
 
-`check` runs TypeScript. Node tests cover navigation, GSAP interruptions, texture lifetime, deterministic geometry and content isolation. `build` also runs the type checker. `preview` serves the production build from `dist/`.
+Browser checks use the installed Playwright Chromium executable when available.
 
-For browser tests run `npx playwright install chromium` once, then `npm run test:browser`. Alternatively set `PLAYWRIGHT_EXECUTABLE_PATH` to a compatible Chromium executable. Tests serve temporary Pages and synthetic personal builds on loopback. They exercise camera restoration, keyboard focus, audio, the gate, failed media and reload recovery. Set `NGINX_BINARY` to a trusted local Nginx executable to include the isolated TLS test in `npm test`.
+```sh
+npm run test:browser
+```
 
-## Builds and hosting
+The Nginx integration test is enabled by setting `NGINX_BINARY` to a trusted local Nginx executable.
 
-| Command | Content | Output and base |
+## Builds
+
+| Command | Content | Output |
 | --- | --- | --- |
-| `npm run build:demo` | Synthetic demo for Workers | `dist/` with relative URLs |
-| `npm run build:pages` | Same artifact for GitHub Pages | `dist/` served at `/midnight-memories/` |
-| `npm run build:sample` | Synthetic personal-mode test with a public test code | `dist-sample/` at `/` |
-| `npm run build:personal` | Local personal manifest required | `dist-personal/` at `/` |
+| `npm run build:demo` | Synthetic public Demo | `dist/` |
+| `npm run build:pages` | Synthetic GitHub Pages artifact | `dist/` |
+| `npm run build:sample` | Synthetic gated sample | `dist-sample/` |
+| `npm run build:personal` | Ignored local Personal content | `dist-personal/` |
 
-Pushes to `main` run checks and publish only the Pages artifact. The same public directory works at the root or a subpath with a trailing slash. Cloudflare runs independently. Personal hosting uses a separate Cloudflare Worker as primary and an isolated Nginx release on the VPS as backup. Both consume the same verified `dist-personal/`. See the [release and rollback guide](deploy/README.md) before uploading anything.
+The public build uses only `src/content/demo.ts` and `src/content/experience.ts`. Personal and sample builds use separate aliases and output directories. GitHub Actions publishes only the synthetic Pages artifact.
 
-## Content and privacy
+## Personal content
 
-The default entry in `src/content/demo.ts` is the only manifest linked into the public build. Keep `public/` entirely synthetic. Vite copies every file there, including files the manifest never references.
-
-Always start development with `npm run dev`. To try the gate, set `CTM_CONTENT=sample` in the ignored `.env.local` and restart Vite. Use the public test code in [`private.example/preview.ts`](private.example/preview.ts). The sample never reads `private/`. To start your own local build, copy the example **once**, keeping existing files intact.
+Create the ignored local directory once.
 
 ```sh
 test -e private || cp -R private.example private
+```
+
+Edit only the ignored copies.
+
+- `private/manifest.ts` contains groups, titles, dates, notes, featured flags and media references.
+- `private/config.ts` contains the invitation, music settings and optional Soft PIN.
+- `private/` may contain local media and is excluded from public builds.
+
+The Soft PIN is a lightweight experience gate. It is not authentication. Frontend configuration and direct media URLs remain inspectable.
+
+## Personal media
+
+The local media tool supports JPEG, PNG, WebP, AVIF and HEIC input. It uses ImageMagick to correct orientation, strip metadata from web variants, preserve aspect ratios and create hashed thumbnail, medium and full WebP files. Originals remain outside the generated web variants.
+
+```sh
+npm run personal:media -- prepare --input ./photos --output ./private/media
+npm run personal:check
 npm run build:personal
 npm run preview:personal
 ```
 
-For live edits, set `CTM_CONTENT=personal` in `.env.local` and restart `npm run dev`. Remove the setting to return to the demo. Builds and previews ignore this setting. Only edit the ignored copies. Keep the checked-in examples synthetic.
+The command creates a Manifest draft only when the destination does not exist. Review dates, titles, groups and notes before using the draft. Remote media must use HTTPS and allow anonymous CORS requests from the site origin. HEIC conversion happens offline because browser HEIC support is inconsistent.
 
-| File | Personal settings |
-| --- | --- |
-| `private/config.ts` | Keep `privateBuild` true. Edit the letter title, greeting, body, invitation date and location, optional closing and signature. Disable the envelope with `letter.enabled`. |
-| `private/config.ts` | Set `music.enabled`, `src`, `title`, `loop` and `volume` from 0 to 1. Use an imported track or a URL you have rights to share. |
-| `private/config.ts` | Optional `softGate.enabled` and `softGate.pin` as a six-digit string, including any leading zeros. The template starts disabled. |
-| `private/manifest.ts` | Default-export a [Manifest](src/content/manifest.ts). Use unique IDs, nonempty groups and an existing `groupId` for each memory. Supply `title`, `date` (`YYYY-MM-DD`), `note`, `featured`, `type`, `thumbnail`, optional `medium` and full `image`. |
+Motion Photo entries may provide a still image, a video source and an optional timestamp. Video loads only when the viewer requests playback. Apple-specific Live Photo synchronization remains planned for a later milestone.
 
-The gate delays the personal manifest and 3D scene until unlock. The PIN, notes and frontend settings remain inspectable. Direct URLs can be shared. `noindex`, `robots.txt` and Git ignores provide no access control. For confidential material, enforce authorization on the site **and media origins** with Cloudflare Access or server-side checks. Never put passwords, tokens or signing keys in client code.
+## Deployment
 
-## Preparing photos
+Deployment environments remain independent.
 
-Import files from `private/` like the [example](private.example/manifest.ts), or supply HTTPS URLs. JPEG, PNG, WebP and browser-supported AVIF retain their proportions. For a host on another origin, allow anonymous CORS for the site origin on the images and redirects. Use `Access-Control-Allow-Origin: *` only for intentionally public files.
+- GitHub Pages is the public synthetic Demo.
+- Cloudflare Workers Static Assets is the Personal primary platform.
+- Nginx on the VPS is the Personal backup platform.
 
-Keep originals offline. With ImageMagick and HEIC decoding available, these optional commands create separate copies, auto-orient them and strip metadata. Adjust the longest edge to suit the photos.
+Personal hostnames are local deployment inputs. They do not appear in public README files or public configuration. The public Wrangler config has no custom domain route. The Personal deployment script verifies the existing Worker mapping before uploading a version.
 
 ```sh
-magick input.heic -auto-orient -strip -resize '320x320>' private/thumb.webp
-magick input.heic -auto-orient -strip -resize '960x960>' private/medium.webp
-magick input.heic -auto-orient -strip -quality 90 private/full.jpg
+npm run build:demo
+npx wrangler deploy --dry-run
+npm run build:personal
+npx wrangler --config wrangler.personal.jsonc deploy --dry-run
 ```
 
-Only featured thumbnails and the current page stay resident. Opening a photo loads its medium variant when present. **View full size** requests the original. For **Motion Photo** (`type: 'live-photo'`), add `photoSrc`, `videoSrc` and optional `photoTime` in seconds. The still remains available when native muted video playback fails. Motion loads only on explicit play. Apple LivePhotosKit and timestamp synchronization remain on the roadmap.
+Read [the deployment and rollback guide](deploy/README.md) before any remote operation. Never upload `dist-personal/` to the public Demo Worker. Do not change DNS as part of a release.
 
-## Local Git workflow
+## Privacy
 
-Work from `main` with short-lived topic branches after the initial commit. Review `git status --short` before staging. Stage the intended files explicitly, including `package-lock.json` when dependencies change. Review `git diff --cached --stat` and `git diff --cached --check` and inspect any new media. Run the checks and preview before committing. Keep `.env*`, `private/`, local overrides and build output out of Git.
+The public repository contains synthetic media and synthetic notes only. Do not commit:
+
+- `private/`
+- `.env*`
+- `.dev.vars*`
+- `dist-personal/`
+- Personal URLs, PINs, credentials or API tokens
+
+`noindex`, `robots.txt`, a Soft PIN and Git ignores are not access control. Real privacy requires server-side authorization for both the site and the media origin.
 
 ## Inspiration and acknowledgements
 
-| Reference | What we studied |
-| --- | --- |
-| Timo8848 and moleculemmeng020425 | Spiral photo placement, particles and bloom |
-| particle-cinema | Scene ownership and particle response |
-| Canvas UI and React Bits | Reveals, ribbon profiles and card feedback |
-| Envelope-reveal and 3D-Love-Letter | Seal timing, paper depth and folding |
-| Cormorant Garamond, DM Sans and Caveat | Locally served typography under SIL OFL 1.1 |
-
-[Pinned references](docs/REFERENCES.md) distinguish design inspiration, source studies and assets shipped with the project.
+The project distinguishes design inspiration, implementation studies and shipped assets in [docs/REFERENCES.md](docs/REFERENCES.md). The references inform visual direction and engineering decisions. They are not runtime dependencies.
 
 ## Roadmap
 
-M3.1 centers discovery on the tree. M3.2 covers real content and approved deployment hosts. Mobile and Apple media compatibility follow in M4. Gestures remain optional.
+- M1 and M1.5 complete with the interactive tree and polished transitions.
+- M2 and M2.1 complete with public release checks and isolated deployment preparation.
+- M3 and M3.1 complete with letter, music, Soft PIN, Personal builds and immersive art direction.
+- M3.2 covers local media intake, content authoring and production readiness.
+- M4 covers mobile validation and Apple Live Photo compatibility.
+- M5 keeps advanced gestures optional.
 
-- [Product scope and acceptance](docs/PRD.md)
-- [Scene, content and interaction design](docs/ARCHITECTURE.md)
-- [Source references and adaptations](docs/REFERENCES.md)
-- [Later milestones](docs/ROADMAP.md)
+Read [the product requirements](docs/PRD.md), [the architecture](docs/ARCHITECTURE.md), [the references](docs/REFERENCES.md), [the roadmap](docs/ROADMAP.md) and [the deployment guide](deploy/README.md).
 
 The project license is pending review. Third-party dependencies retain their own licenses.

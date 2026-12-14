@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${PERSONAL_HOSTNAME:?Confirm the existing personal Worker hostname first}"
-[[ $PERSONAL_HOSTNAME =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$ && $PERSONAL_HOSTNAME != christmas.ychub.xyz ]]
+[[ $PERSONAL_HOSTNAME =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$ ]]
 test ! -L dist-personal
 test -s dist-personal/index.html
 grep -q 'name="robots" content="noindex' dist-personal/index.html
@@ -23,7 +23,8 @@ const auth = (...args) => JSON.parse(execFileSync('node_modules/.bin/wrangler', 
 const { accounts } = auth('whoami')
 assert.equal(accounts.length, 1)
 const host = process.env.PERSONAL_HOSTNAME
-const result = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accounts[0].id}/workers/domains?hostname=${host}`, {
+const query = new URLSearchParams({ hostname: host })
+const result = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accounts[0].id}/workers/domains?${query}`, {
   headers: { Authorization: `Bearer ${auth('auth', 'token').token}` },
 })
 assert.ok(result.ok && (await result.json()).result.some(domain =>

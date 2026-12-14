@@ -2,175 +2,165 @@
 
 **圣诞树 Memory · A Little Christmas World**
 
-[English](README.md) · [在 GitHub Pages 体验当前版本](https://yuchen-06.github.io/midnight-memories/) · [Cloudflare 原版演示](https://christmas.ychub.xyz/) · [GitHub 仓库](https://github.com/YuChen-06/midnight-memories)
+[English](README.md) · [在 GitHub Pages 体验合成 Demo](https://yuchen-06.github.io/midnight-memories/) · [GitHub 仓库](https://github.com/YuChen-06/midnight-memories)
 
-Christmas Tree Memory 是一份可以亲手探索的冬日礼物。转动午夜湖畔的圣诞树，沿金色缎带展开一组回忆，翻看照片和手记，再找找藏在枝间的火漆信封。
+Christmas Tree Memory 是一个可以亲手探索的冬日世界。转动午夜湖畔的粒子圣诞树，沿着金色缎带发现五组记忆，翻看合成照片和手记，再找找藏在挂饰之间的火漆信封。
 
-公开演示包含五个分组、50 幅合成插画和虚构的日期与手记。建议使用桌面 Chrome 体验。
+公开版本只使用虚构内容。真实照片、私人手记、音乐、PIN 和 hostname 只存在于被 Git 忽略的本地配置中。
 
-![粒子圣诞树](docs/screenshots/tree.webp)
+![带有照片挂饰和五个金色标记的粒子圣诞树](docs/screenshots/tree.webp)
 
-[观看 9 秒短片，从圣诞树、相册到拆信](docs/screenshots/tour.mp4)
+[观看圣诞树、相册和邀请信展开](docs/screenshots/tour.mp4)
 
-| 展开初雪相册 | 查看相片和手记 |
+| 回忆分组 | 相片阅读器 |
 | --- | --- |
-| ![弧形排列的相片](docs/screenshots/collection.webp) | ![相片详情](docs/screenshots/viewer.webp) |
+| ![弧形排列的冬日照片](docs/screenshots/collection.webp) | ![相片和手记阅读器](docs/screenshots/viewer.webp) |
 
 ## 功能与操作
 
-10,000 个粒子聚成树形，树顶星亮起，金色缎带绕过枝头，十张精选照片缓缓落定。开场约 5.5 秒，期间误触不会打断动画。开启系统的「减少动态效果」后会直接进入场景。
+- 10,000 个带种子的粒子构成圣诞树，包含星星、雪、午夜湖景和环境灯光。
+- 金色缎带承载照片挂饰和五个可发现的记忆标记。
+- 紧凑的 Memories 索引支持键盘操作和 WebGL fallback。
+- 开场动画会忽略误触，并遵守系统的减少动态效果设置。
+- 邀请信包含悬挂信封、火漆印章和分阶段纸张展开。
+- 原生音乐播放器只在用户主动点击 Play 后加载。
+- 独立 Personal 构建支持本地媒体、可选 Soft PIN 和 noindex。
 
 | 想做什么 | 操作 |
 | --- | --- |
-| 探索圣诞树 | 拖动旋转，滚轮缩放。停止操作后会恢复自动旋转，右上角可暂停。 |
-| 展开回忆 | 悬停金色图标查看组名。点击后照片在树下展开，点其他图标直接切组，再点当前图标收起。 |
-| 阅读手记 | 点照片或选 **Open photo**，用 ← 和 → 翻阅。Escape 逐层返回，**Back to tree** 恢复原来的视角。 |
-| 用键盘操作 | 用 Tab 选中左下角 **Memories**，按 Enter 打开索引，再按 Tab 选择。无法使用 WebGL 2 时也能从这里阅读。 |
-| 拆信 | 点击树上信封，或从 **Memories → Open invitation** 进入。拆信动画可单独跳过，也可以随时关闭。 |
-| 听音乐 | 展开右下角播放器，首次点击播放才加载 24 秒原创合成音轨。支持暂停、拖动进度、音量、静音、循环和收起。 |
-
-![合成邀请信示例](docs/screenshots/letter.webp)
+| 探索圣诞树 | 拖动旋转，滚轮缩放。暂停按钮可以停止自动旋转。 |
+| 展开回忆 | 悬停金色标记查看名称。点击展开记忆，点击其他标记直接切组，再点当前标记返回树景。 |
+| 阅读记忆 | 点击已经停稳的照片。使用前后按钮浏览当前分组。Escape 逐层关闭。 |
+| 打开 Memories | 用 Tab 选中 **Memories**，按 Enter 打开索引，再用键盘移动。 |
+| 阅读邀请信 | 点击树上的信封，或从 Memories 选择 **Open invitation**。 |
+| 听音乐 | 展开紧凑音乐控件并主动点击 Play。不会自动播放。 |
 
 ## 架构
 
-Vite 构建原生 TypeScript 应用。单个 Three.js 场景负责粒子、镜头和拾取，GSAP 协调镜头、相册和信件动画。原生 HTML 对话框负责阅读与焦点管理。公开版和个人版共用启动逻辑，分别选择内容，独立输出。详见[架构与实测包体](docs/ARCHITECTURE.md)。
+项目保持一个 Vite 应用、一个 Three.js Renderer 和一个场景。原生 TypeScript 负责应用状态，Three.js 负责树和挂饰，GSAP 负责可中断的过渡，原生 HTML 负责对话框、焦点和 fallback 阅读。
+
+可选功能独立加载。
+
+- Letter 使用延迟加载模块和本地字体。
+- Music 使用一个 `preload="none"` 的原生 `HTMLAudioElement`。
+- Soft PIN 在 Personal Manifest 和场景之前加载。
+- Motion Photo 使用静态照片和手动静音视频播放，并保留 fallback。
+- Personal 媒体使用共享纹理请求和有上限的缩略图驻留。
+
+详细生命周期和实测构建信息见[架构文档](docs/ARCHITECTURE.md)。
 
 ## 本地开发
 
 环境要求 Node.js 24 和 npm。
 
-```bash
+```sh
 npm ci
 npm run dev
 ```
 
-打开 Vite 输出的本地地址。建议使用桌面 Chrome。
+使用桌面 Chrome 打开 Vite 输出的本地地址。
 
-```bash
+```sh
 npm run check
 npm test
 npm run build
 npm run preview
 ```
 
-`build` 包含类型检查，`preview` 在本地查看 `dist/`。验证不同环境时可运行以下命令。
+浏览器测试使用本地 Playwright Chromium。
 
-```bash
-npm run build:demo
-npm run build:pages
-npm run build:sample
+```sh
 npm run test:browser
 ```
 
-如果 Playwright 没有本地 Chromium，可以先运行 `npx playwright install chromium`，或者设置 `PLAYWRIGHT_EXECUTABLE_PATH`。浏览器测试在临时目录构建 Pages 与合成个人版，检查交互、资源请求、音频、锁屏和媒体回退。设置 `NGINX_BINARY` 指向可信的本地 Nginx 后，`npm test` 还会验证隔离的 HTTPS 站点。
+设置 `NGINX_BINARY` 指向可信的本地 Nginx 可执行文件后，部署测试会额外验证隔离 HTTPS 站点。
 
 ## 构建模式
 
 | 命令 | 内容 | 输出 |
 | --- | --- | --- |
-| `npm run build:demo` | 公开合成演示 | `dist/`，相对路径 |
-| `npm run build:pages` | 同一份公开产物 | `dist/`，挂载到 `/midnight-memories/` |
-| `npm run build:sample` | 可公开的个人模式合成样例 | `dist-sample/`，根路径 |
-| `npm run build:personal` | 私人 Manifest 和配置 | `dist-personal/`，根路径 |
+| `npm run build:demo` | 公开合成 Demo | `dist/` |
+| `npm run build:pages` | GitHub Pages 合成产物 | `dist/` |
+| `npm run build:sample` | 合成 Soft PIN 样例 | `dist-sample/` |
+| `npm run build:personal` | 被忽略的本地 Personal 内容 | `dist-personal/` |
 
-公开构建只能使用 `src/content/demo.ts` 和 `src/content/experience.ts`。Personal 构建通过 Vite alias 选择被 Git 忽略的 `private/manifest.ts` 和 `private/config.ts`。
+公开构建只使用 `src/content/demo.ts` 和 `src/content/experience.ts`。Personal 和 Sample 使用独立 alias 和输出目录。GitHub Actions 只发布合成 Pages 产物。
 
-Personal 构建会把配置和媒体送入前端。它不是安全边界。任何能访问构建结果的人都可能检查配置并读取公开可达的媒体 URL。
+## Personal 内容
 
-## Personal 配置
+首次使用时复制被忽略的本地目录。
 
-日常开发统一使用 `npm run dev`，默认进入公开演示。要体验锁屏，在被忽略的 `.env.local` 中设置 `CTM_CONTENT=sample` 后重启开发服务。公开测试码见 [preview.ts](private.example/preview.ts)。样例不会读取个人目录。初次建立个人版时复制模板，仅修改被忽略的副本。所有本地服务建议只绑定回环地址。
-
-```bash
+```sh
 test -e private || cp -R private.example private
+```
+
+只编辑被忽略的副本。
+
+- `private/manifest.ts` 保存分组、标题、日期、手记、精选状态和媒体引用。
+- `private/config.ts` 保存邀请信、音乐设置和可选 Soft PIN。
+- `private/` 可以保存本地媒体，不会进入公开构建。
+
+Soft PIN 只是轻量体验门槛，不是身份认证。前端配置和直接媒体 URL 仍然可以被检查。
+
+## Personal 媒体
+
+本地媒体工具支持 JPEG、PNG、WebP、AVIF 和 HEIC。它使用 ImageMagick 校正方向、移除网页衍生图元数据、保留宽高比，并生成带内容哈希的缩略图、中图和 full WebP。原图不会被覆盖。
+
+```sh
+npm run personal:media -- prepare --input ./photos --output ./private/media
+npm run personal:check
 npm run build:personal
 npm run preview:personal
 ```
 
-要实时编辑个人版，在 `.env.local` 设置 `CTM_CONTENT=personal` 后重启 `npm run dev`。移除该设置即可恢复公开演示。构建与预览命令忽略此开发偏好。`private/config.ts` 保留 `privateBuild: true`，按需修改以下配置。
+目标文件已经存在时，工具不会覆盖 Manifest 草稿。请在使用草稿前确认日期、标题、分组和手记。远程媒体必须使用 HTTPS，并允许站点来源进行匿名 CORS 请求。HEIC 应在线下转换，因为浏览器原生支持不稳定。
 
-| 配置 | 设置 |
-| --- | --- |
-| `letter` | `enabled` 控制信封，填写标题、称呼、正文、邀请时间、地点、可选结语和署名。 |
-| `music` | 启用后配置有权分享的 `src`、`title`、`loop` 和 0 到 1 的 `volume`。 |
-| `softGate` | 模板默认关闭。启用时用六位数字字符串填写 `pin`，保留开头的零。解锁后再加载记忆清单和 3D 场景。 |
-
-`private/manifest.ts` 默认导出 [Manifest](src/content/manifest.ts)。分组和照片各自使用唯一 ID，每组至少一张照片。每条记忆包含有效 `groupId`、标题 `title`、日期 `date`（`YYYY-MM-DD`）、手记 `note`、精选标记 `featured`、类型 `type`、缩略图 `thumbnail`、可选中图 `medium` 和大图 `image`。
-
-## 个人媒体
-
-参照[示例](private.example/manifest.ts)导入 `private/` 内的文件，也可以使用 HTTPS 地址。支持 JPEG、PNG、WebP 和浏览器可解码的 AVIF，保留原始宽高比。外部图片及跳转后的地址须允许站点来源的匿名 CORS 请求。仅对可以公开的文件使用 `Access-Control-Allow-Origin: *`。
-
-保留离线原图。若本机 ImageMagick 支持 HEIC，可用下面的命令校正方向、移除元数据，导出三种尺寸。最长边可自行调整。
-
-```sh
-magick input.heic -auto-orient -strip -resize '320x320>' private/thumb.webp
-magick input.heic -auto-orient -strip -resize '960x960>' private/medium.webp
-magick input.heic -auto-orient -strip -quality 90 private/full.jpg
-```
-
-场景保留精选和当前页缩略图。详情优先加载中图，点击 **View full size** 再加载大图。动态照片 **Motion Photo** 沿用 `type: 'live-photo'`，需提供静态图 `photoSrc`、视频 `videoSrc` 和可选的秒数 `photoTime`。点击播放才请求静音视频，解码失败时保留静态图。Apple LivePhotosKit 和时间点同步留待后续适配。
+Motion Photo 可以提供静态照片、视频和可选时间点。视频只在阅读器主动播放时加载。Apple 专用 Live Photo 同步留待后续里程碑。
 
 ## 部署
 
-部署策略分为三个独立环境。
+三个环境保持独立。
 
-- Cloudflare Workers Static Assets 是个人生产环境的首选。
-- GitHub Pages 是合成公开 Demo。
-- VPS/Nginx 是备用静态部署，不覆盖已有站点、Docker 或 Supercoding 服务。
+- GitHub Pages 是公开合成 Demo。
+- Cloudflare Workers Static Assets 是 Personal 主平台。
+- VPS 上的 Nginx 是 Personal 备用平台。
 
-公开 Cloudflare Worker 是 `christmas-tree-memory-demo`，个人 Worker 必须使用不同名称。个人生产域名和 VPS 备用域名需要先确认，不能从示例值推断。
+个人 hostname 只作为本地部署输入，不出现在公开 README 或公开配置中。公开 Wrangler 配置不包含 custom domain route。Personal 部署脚本会在上传版本前检查现有 Worker mapping。
 
-推送到 `main` 会自动检查并只发布 Pages 产物。同一个公开 `dist/` 可以部署到根路径或以 `/` 结尾的子路径。个人主站和备用站使用同一份已验证的 `dist-personal/`，通过版本号和原子软链接分别回滚。
-
-```bash
+```sh
 npm run build:demo
 npx wrangler deploy --dry-run
 npm run build:personal
 npx wrangler --config wrangler.personal.jsonc deploy --dry-run
 ```
 
-部署、缓存、回滚和 Nginx release symlink 说明见 [`deploy/README.md`](deploy/README.md)。
+远程操作前请阅读[部署与回滚指南](deploy/README.md)。不要把 `dist-personal/` 上传到公开 Demo Worker，也不要在发布流程中修改 DNS。
 
-## 缓存策略
+## 隐私
 
-- HTML 重新验证。
-- 哈希 JS、CSS 和字体使用一年 immutable 缓存。
-- 合成图片、背景和图标使用短期 revalidation。
-- 可变 Manifest 使用短 TTL。
-- 缺失 chunk 返回 404，不接收 HTML fallback。
+公开仓库只保留合成媒体和虚构手记。禁止提交以下内容。
 
-## 安全与隐私
+- `private/`
+- `.env*`
+- `.dev.vars*`
+- `dist-personal/`
+- 私人 URL、PIN、凭据和 API token
 
-- 公共仓库仅保留合成样例和公开测试码，禁止提交个人照片、私人 URL、个人 PIN、API token 或 VPS 密码。
-- Soft PIN 只是轻量体验门槛，不能保护文件。
-- 真正的媒体保护需要服务端校验、Cloudflare Access 或其他服务端授权。
-- `noindex` 与 `robots.txt` 仅约束搜索引擎。需要保密时同时保护站点和媒体源。
-
-## Git 工作流
-
-从 `main` 开短期分支。提交前检查 `git status --short`，逐项暂存，再执行 `git diff --cached --stat` 和 `git diff --cached --check`。检查新增媒体和生成物，依赖变更需同步提交锁文件。`public/` 会整体复制到公开产物，仅可存放合成演示素材。`private/`、`.env*`、`.dev.vars*`、构建目录及 `.wrangler/` 均应保持忽略。
+`noindex`、`robots.txt`、Soft PIN 和 Git ignore 都不是访问控制。真正的隐私保护需要同时在站点和媒体源上使用服务端授权。
 
 ## 灵感与致谢
 
-| 参考 | 研究内容 |
-| --- | --- |
-| Timo8848、moleculemmeng020425 | 螺旋照片布局、粒子和辉光 |
-| particle-cinema | 场景组织与粒子响应 |
-| Canvas UI、React Bits | 渐显、缎带轮廓和卡片反馈 |
-| Envelope-reveal、3D-Love-Letter | 火漆、纸张层次和展开时序 |
-| Cormorant Garamond、DM Sans、Caveat | 本地字体，均采用 SIL OFL 1.1 |
+[docs/REFERENCES.md](docs/REFERENCES.md) 区分设计灵感、实现研究和随项目发布的资源。参考项目用于视觉和工程决策，不是运行时依赖。
 
-[参考记录](docs/REFERENCES.md)列明固定提交、研究过的文件及随项目分发的资源。
+## 路线图
 
-## 路线图与文档
+- M1 和 M1.5 已完成，包含交互树和打磨后的过渡。
+- M2 和 M2.1 已完成，包含公开发布检查和隔离部署预案。
+- M3 和 M3.1 已完成，包含邀请信、音乐、Soft PIN、Personal 构建和沉浸式视觉。
+- M3.2 负责本地媒体导入、内容创作和生产部署准备。
+- M4 负责移动端验证和 Apple Live Photo 兼容性。
+- M5 保留可选高级手势。
 
-M3.1 以树上探索和拆信体验为核心。M3.2 接入真实内容并确认部署域名。M4 适配移动端和 Apple 动态照片，M5 保留可选手势交互。
-
-- [Product requirements](docs/PRD.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [References](docs/REFERENCES.md)
-- [Roadmap](docs/ROADMAP.md)
-- [Deployment and rollback](deploy/README.md)
+请阅读[产品需求](docs/PRD.md)、[架构说明](docs/ARCHITECTURE.md)、[参考记录](docs/REFERENCES.md)、[路线图](docs/ROADMAP.md)和[部署指南](deploy/README.md)。
 
 项目许可证尚待单独评审。第三方依赖遵循各自许可证。

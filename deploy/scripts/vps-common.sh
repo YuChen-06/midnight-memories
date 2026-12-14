@@ -4,7 +4,10 @@
 [[ $VPS_TARGET =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ && ! $VPS_TARGET =~ ^[0-9.]+$ ]]
 [[ $VPS_OS_HOSTNAME =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]
 [[ $VPS_HOSTNAME =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$ ]]
-[[ $VPS_HOSTNAME != christmas.ychub.xyz && $VPS_HOSTNAME != christmas-tree-memory.example.com ]]
+[[ $VPS_HOSTNAME != christmas-tree-memory.example.com ]]
+if [[ -n ${PERSONAL_HOSTNAME:-} ]]; then
+  [[ $VPS_HOSTNAME != "$PERSONAL_HOSTNAME" ]]
+fi
 root=/var/www/christmas-tree-memory
 
 vps_ssh() {

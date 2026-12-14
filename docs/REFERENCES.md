@@ -33,6 +33,7 @@ The local [Cormorant Garamond](https://github.com/CatharsisFonts/Cormorant) and 
 - [GitHub CLI repository creation](https://cli.github.com/manual/gh_repo_create) covers publishing an existing local checkout.
 - [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/) informed separate asset directories and preview settings. The personal Worker handles only unmatched requests.
 - [Apple LivePhotosKit JS](https://developer.apple.com/documentation/livephotoskitjs) informed the still, motion and timestamp contract. This release uses a native muted video element and does not include the Apple SDK.
+- [ImageMagick command-line documentation](https://imagemagick.org/script/command-line-processing.php) informs local orientation correction, metadata stripping and bounded WebP variants. ImageMagick is a local preparation tool and is not bundled into the browser build.
 
 The sample landscape variants come from the synthetic lake background. The demo music is an original 24-second loop synthesized with layered sine tones, envelopes and stereo echoes, encoded locally as MP3. No sampled recording or external audio service is required.
 

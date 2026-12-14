@@ -3,9 +3,6 @@
   "compatibility_date": "2026-12-01",
   "previews": {},
   "workers_dev": true,
-  "routes": [
-    { "pattern": "christmas.ychub.xyz", "custom_domain": true }
-  ],
   "assets": {
     "directory": "./dist"
   }
