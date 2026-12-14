@@ -1,7 +1,7 @@
 {
   "name": "midnight-memories",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,11 @@
     "build": "npm run check && vite build",
     "build:demo": "vite build --mode demo",
     "build:pages": "vite build --mode pages",
-    "build:personal": "vite build --mode personal",
+    "build:personal": "tsc --noEmit -p tsconfig.personal.json && vite build --mode personal",
+    "build:sample": "vite build --mode sample",
+    "preview:personal": "vite preview --mode personal",
+    "preview:sample": "npm run build:sample && wrangler preview -c wrangler.sample.jsonc --name sample --ignore-base-config",
+    "deploy:personal": "bash deploy/cloudflare.sh",
     "preview:worker": "npm run build:demo && wrangler preview --name demo",
     "preview": "vite preview"
   },

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source deploy/scripts/vps-common.sh
+
+: "${PREVIOUS:?Set PREVIOUS to the recorded previous release path}"
+check_release rollback "$PREVIOUS"

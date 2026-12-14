@@ -1,0 +1,9 @@
+{
+  "name": "christmas-tree-memory-personal",
+  "compatibility_date": "2026-12-01",
+  "previews": {},
+  "main": "./deploy/missing.js",
+  "assets": {
+    "directory": "./dist-sample"
+  }
+}
