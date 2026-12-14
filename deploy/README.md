@@ -22,7 +22,10 @@ Use the pinned Wrangler 4 from the repository root. Check `npx wrangler whoami` 
 and verify the intended account and `christmas-tree-memory-demo` ownership
 in the Workers dashboard. Stop on any name collision or ambiguous result.
 Record the previous version with `npx wrangler deployments list` for updates.
-Rebuild immediately before deploying because Pages uses a different base.
+The same public `dist/` works at `/` and `/midnight-memories/`. Public builds
+use relative URLs. Serve the directory with a trailing slash. The local
+`.env.local` development selector has no effect on production builds.
+Personal and sample builds retain root-relative paths for release checks.
 
 ```sh
 npm run build:demo

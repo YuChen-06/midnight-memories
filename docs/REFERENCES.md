@@ -1,6 +1,28 @@
 # Christmas Tree Memory references
 
-These five source revisions informed the implementation. No project was vendored. Performance claims from upstream projects have not been independently benchmarked.
+The five original scene studies and subsequent M3.1 references are pinned below. No project was vendored. Performance claims from upstream projects have not been independently benchmarked.
+
+## M3.1 inspiration and attribution
+
+**Inspired by** describes presentation ideas taken from the following READMEs.
+
+- [TheWind-upBird/christmas-memory](https://github.com/TheWind-upBird/christmas-memory/blob/6c717c2b01536ea211615f4d3e45a46ff3e28a09/README.md) presents the gift in two languages and credits its inspiration.
+- [timotechnology/christmas-tree](https://github.com/timotechnology/christmas-tree/blob/9027e8a6139c1cef53ce9e8a1209019fe165b21f/README.md) separates highlights, controls, setup and fallback.
+- [mrfeixiang/christmas-tree-3d](https://github.com/mrfeixiang/christmas-tree-3d/blob/e22c355c880f0c4d032fa7a685e14362cbb085ce/README.md) explains how to operate the experience and music. No tracks were imported.
+
+**Studied implementation** describes specific source files reviewed for timing and composition.
+
+- [Envelope-reveal, EnvelopeHero.jsx](https://github.com/sri-thinesh/Envelope-reveal/blob/7424097ba2e5e8aa5b1611a05668ddc5492183be/src/components/EnvelopeHero.jsx) coordinates the seal, flap and paper on a GSAP timeline. Our dialog coordinates the paper layers with the existing camera lock.
+- [3D-Love-Letter, style.css](https://github.com/yuktrium/3D-Love-Letter/blob/fdec7ef5bf6e339c4f68b52f2c3e93e3af3e04d1/style.css) informed the visual study of floating envelopes and overlapping paper. Our hanging ornament uses Three.js geometry.
+- [heart-envelope-animation, js/script.js](https://github.com/its-aleezA/heart-envelope-animation/blob/24acae949b29f935ebebd4a3b5926b43b4e46468/js/script.js) informed the study of editable notes and repeat openings. Our invitation uses a typed record and clears its per-opening listeners.
+
+**Adapted code** applies to source reused with modifications. No code from these six M3.1 references was incorporated.
+
+### Typography
+
+The local [Cormorant Garamond](https://github.com/CatharsisFonts/Cormorant) and [DM Sans](https://github.com/googlefonts/dm-fonts) Latin faces come from the pinned Fontsource 5.3.1 packages. The title uses Cormorant 600, the letter body uses 500 and controls use DM Sans 500. [Caveat](https://github.com/googlefonts/caveat) is the Google Fonts v23 Latin variable WOFF2 used for handwriting. Its [OFL notice](../src/features/letter/Caveat-OFL.txt) ships alongside both Fontsource notices in `font-licenses.txt` in every build. All three use SIL Open Font License 1.1. Chinese text falls back to available system fonts.
+
+## Original scene studies
 
 ## Release engineering references
 

@@ -6,7 +6,7 @@ The local milestone covers the particle tree, star, ribbon, ornaments, grouped b
 
 ## M1.5 — Polish · complete
 
-- Add the cinematic entrance, visible Skip Intro action and reduced-motion path.
+- Add the cinematic entrance and reduced-motion path. M3.1 revises the original skip behavior.
 - Keep collection controls as memory categories with toggle, direct switching, Back to tree and Escape behavior.
 - Keep one WebGL renderer and one interruptible GSAP collection timeline.
 - Verify Pages subpath assets, browser interaction coverage and media loading behavior.
@@ -25,17 +25,28 @@ The local milestone covers the particle tree, star, ribbon, ornaments, grouped b
 - Low. Fit portrait and landscape thumbnails without stretching. Keep the bounded featured and page cache.
 - Informational. History and artifact scans are release checks. Client-side settings and direct media URLs are inspectable.
 
-## M3 — Personal experience · implemented
+## M3 — Personal experience · complete
 
 - Animated invitation, manual music player, optional six-digit gate, typed configuration, independent build outputs and image variants.
 - Native motion playback with still fallback and on-demand video loading.
 - Synthetic Cloudflare preview, personal deployment checks and isolated Nginx staging, activation and rollback procedures.
-- Pending activation requires real media and text, approved primary and backup hostnames, TLS and a review of media access. The public demo stays synthetic.
+
+## M3.1 — Immersive experience and art direction · complete
+
+- Make the ribbon the primary navigation. Keep every marker selectable while viewing a collection. Offer the compact Memories index for keyboard and fallback access.
+- Protect the timed entrance from accidental input. Honor reduced motion immediately. Keep letter skip and close separate.
+- Refine branch depth, satin highlights, hanging envelope, unfolding stationery, local typography and compact music controls.
+- Share runtime startup and a single development command. Verify the same synthetic artifact at both hosting paths and isolate gated builds.
+- Refresh both READMEs, screenshots, motion preview and pinned study notes.
+
+## M3.2 — Real personal content · pending
+
+Import real photos and notes locally, edit the letter and choose an authorized track. Review media access, confirm separate Cloudflare and VPS hostnames and validate TLS before activation. Keep real content out of the public demo and all synthetic previews.
 
 ## M4 — Mobile and Live Photo compatibility
 
 Test real touch devices, small screens, Safari, high-DPI GPUs and supported MOV codecs. Evaluate Apple LivePhotosKit JS and still-frame synchronization. Keep the static fallback.
 
-## M5 — Optional gestures
+## M5 — Optional advanced interaction
 
-Evaluate opt-in gesture control with explicit permission, local processing and keyboard parity. Keep camera access disabled in current releases. Review licensing separately.
+Evaluate opt-in gesture control with explicit permission, local processing and keyboard parity. Explore particle scatter and hidden surprises. Keep camera access disabled in current releases. Review licensing separately.

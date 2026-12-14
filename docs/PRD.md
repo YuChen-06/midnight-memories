@@ -8,20 +8,20 @@ The public demo uses five collections, 50 synthetic memories and ten featured or
 
 ## Desktop acceptance
 
-1. Open the page with WebGL 2 enabled. Over roughly 5.5 seconds, the sky lights up, particles gather, the star ignites, the ribbon draws and prints settle. The title and subtitle appear last. Skip Intro, Escape and keyboard navigation must work during the reveal. No music, PIN or camera permission interrupts the visit.
+1. Open the public page with WebGL 2 enabled. Over roughly 5.5 seconds, the sky lights up, particles gather, the star ignites, the ribbon draws and prints settle. The title and subtitle appear last. The scene ignores clicks, drags, wheel input and keys during the entrance. Reduced motion skips the wait, including when enabled mid-reveal. No music, PIN or camera permission interrupts the visit.
 2. Orbit through a full turn, drag vertically and zoom to both limits. Dragging across a photo must not open it. Automatic motion resumes after idle unless paused, reduced or still hovering over a target.
 3. Select a photo. Its illustration, date, title and note appear. Previous and next wrap within the featured photos. Close returns to the same camera view.
-4. Select a ribbon symbol or matching collection button. The marker lights up, nearby particles respond and a curved row unfolds. The visitor can turn pages for larger groups, read memories within the group and return to the tree.
+4. Hover a gold symbol to learn its name. Select it to light the marker, pulse nearby particles and unfold a curved row below the tree. All five symbols remain available while browsing. Use **Memories** to reach the same collections and invitation by keyboard.
 5. Use keyboard focus, Enter, arrow keys and Escape. With reduced motion enabled the initial scene stays still and reveals are immediate.
-6. Resize the viewport and switch tabs. A lost context displays a restoration message. Without WebGL 2 the collection buttons open the same DOM reader directly.
+6. Resize the viewport and switch tabs. A lost context displays a restoration message. Without WebGL 2 the index opens the same DOM reader immediately.
 
-## M1.5 transition acceptance
+## Collection transitions
 
-- A collection button opens its memories, and clicking the active collection again returns to the tree.
+- Selecting the current ribbon marker or active index item again returns to the tree.
 - Selecting another collection during an active transition continues into that collection without snapping through a completed intermediate state.
 - Back to tree, Escape and closing a photo restore the previous collection context, camera control and keyboard focus.
 - Rapid repeated clicks leave one final active collection and one active GSAP transition.
-- Skip Intro completes the reveal immediately. Reduced motion starts in the settled state.
+- Escape dismisses the index before the collection beneath it. Leaving the collection restores the prior orbit and zoom.
 
 ## M2 release requirements
 
@@ -34,10 +34,17 @@ The public demo uses five collections, 50 synthetic memories and ten featured or
 
 - Public development and production builds exclude the private manifest, credentials, PIN and private images. The synthetic sample and personal build each have an independent output. A missing personal configuration must fail the build.
 - With the optional gate enabled, typing, tapping, Backspace and Reset work. Invalid input clears all six indicators. Only success starts the manifest and renderer requests. Reload locks again. Keep personal metadata generic and request no indexing. Anyone with frontend access can bypass this UX.
-- Hover the cream envelope for a glow. Open it from the tree or toolbar. The orbit pauses, the camera moves toward the hanging seal and the paper unfolds into an editable invitation. Skip or Escape works during animation. Repeated activation must leave one dialog. Closing restores the previous camera, group, page and focus. Reduced motion goes straight to the paper.
+- Hover the cream envelope for a glow. Open it from the tree or index. The orbit pauses, the camera moves toward the hanging seal and the paper unfolds into an editable invitation. Skip or Escape works during the letter animation. Repeated activation must leave one dialog. Closing restores the previous camera, group, page and focus. Reduced motion goes straight to the paper.
 - Opening the optional player loads its controls. Explicit Play starts the first track request. Pause, seek, volume, mute and repeat remain independent of the scene. Display loading, playback and recoverable failure states. Use original audio in the demo.
-- Preserve landscape and portrait proportions. Prefer a supplied medium image in the viewer. Allow full resolution on request. Missing files and CORS errors must leave the controls usable. A Live Photo offers manual muted video playback and a still fallback. Never request video on arrival.
+- Preserve landscape and portrait proportions. Prefer a supplied medium image in the viewer. Allow full resolution on request. Missing files and CORS errors must leave the controls usable. Motion Photo offers manual muted video playback and a still fallback. Never request video on arrival.
 - Require separate verified hostnames for personal Cloudflare and Nginx deployments. Verify a single artifact across both platforms. Keep the public demo independent and provide rollback on both targets.
+
+## M3.1 immersive art direction
+
+- Keep the tree central. Show a single compact index, with no permanent category row or second envelope in the header. A hanging clasp, thread and wax seal connect the invitation to the ribbon.
+- Use distinct branch lighting, occasional glints, fine gold edges and depth-dependent snow. Retain the seeded 10,000-point tree and one renderer.
+- Let the seal lift, flap turn and paper unfold before the words appear. Keep folds out of the finished text. Load handwriting locally when opening the invitation.
+- Verify the same public files at both `/` and `/midnight-memories/`. Development content preferences must never select a release profile.
 
 ## Boundaries
 
