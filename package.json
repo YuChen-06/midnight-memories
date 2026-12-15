@@ -8,6 +8,7 @@
     "check": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node --test tests/browser.mjs",
+    "test:mobile": "npm run build:demo && node --test tests/mobile-layout.mjs",
     "build": "npm run check && vite build",
     "build:demo": "vite build --mode demo",
     "build:pages": "vite build --mode pages",

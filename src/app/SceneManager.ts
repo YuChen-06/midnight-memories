@@ -232,6 +232,9 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   }, options)
   canvas.addEventListener('pointercancel', resetPointer, options)
   canvas.addEventListener('lostpointercapture', resetPointer, options)
+  canvas.addEventListener('touchend', event => {
+    if (event.cancelable) event.preventDefault()
+  }, { ...options, passive: false })
   canvas.addEventListener('pointerup', event => {
     const tapped = event.pointerId === pointerId
     if (event.pointerType === 'touch') resetPointer()

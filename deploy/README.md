@@ -9,6 +9,7 @@ npm ci
 npm run check
 npm test
 npm run test:browser
+npm run test:mobile
 npm run build:sample
 npm run build:pages
 npm run deploy:demo

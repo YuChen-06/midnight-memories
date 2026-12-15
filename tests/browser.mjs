@@ -332,7 +332,12 @@ test('Pages production build in Chromium', async context => {
       assert.ok(!zoomed.equals(await canvas.screenshot()))
       assert.equal(await tab.isVisible('dialog[open], #collection'), false)
       await tab.reload({ waitUntil: 'networkidle' })
+      await tab.evaluate(() => {
+        window.retargetedClicks = 0
+        document.querySelector('#viewer').addEventListener('click', () => window.retargetedClicks++)
+      })
       await tab.touchscreen.tap(259, 340)
+      assert.equal(await tab.evaluate(() => window.retargetedClicks), 0)
       await tab.waitForSelector('#viewer[open]')
       await tab.setViewportSize({ width: 844, height: 390 })
       await tab.tap('#viewer .close')

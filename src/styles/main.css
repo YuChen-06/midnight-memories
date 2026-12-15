@@ -324,13 +324,22 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
 @media (max-width: 540px) and (orientation: portrait), (max-width: 780px) and (min-height: 700px) {
   #viewer[open] {
     width: min(480px, var(--dialog-width));
+    height: var(--dialog-height);
+    max-height: var(--dialog-height);
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, auto);
+    grid-template-rows: minmax(0, 38dvh) minmax(0, 1fr);
     row-gap: 22px;
   }
   .print { width: min(calc(100% - 84px), calc(var(--dialog-height) * .35)) }
-  #viewer article { padding-top: 0 }
-  #viewer-copy { max-height: none }
+  #viewer article {
+    min-height: 0;
+    padding-top: 0;
+    overflow: hidden;
+  }
+  #viewer-copy {
+    min-height: 0;
+    max-height: none;
+  }
   .paging { justify-content: center }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { chromium } from 'playwright'
+import { preview } from 'vite'
+
+test('synthetic mobile layouts keep long copy scrollable and actions reachable', async context => {
+  const server = await preview({ mode: 'demo', preview: { host: '127.0.0.1', port: 0 } })
+  context.after(() => server.close())
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH })
+  context.after(() => browser.close())
+  const tab = await browser.newPage({ isMobile: true, hasTouch: true, reducedMotion: 'reduce', deviceScaleFactor: 2 })
+  await tab.goto(server.resolvedUrls.local[0])
+  await tab.waitForSelector('main:not([inert]) #memories')
+  async function reach(selector) {
+    const control = tab.locator(selector)
+    const rect = await control.boundingBox()
+    const { width, height } = tab.viewportSize()
+    assert.ok(rect && rect.width >= 44 && rect.height >= 44 && rect.x >= 0 && rect.y >= 0 &&
+      rect.x + rect.width <= width && rect.y + rect.height <= height, `${width} × ${height} ${selector} ${JSON.stringify(rect)}`)
+    await control.tap()
+  }
+  async function scroll(selector, child) {
+    const result = await tab.locator(selector).evaluate((element, child) => {
+      element.querySelector(child).textContent = 'Snow '.repeat(500) + 'x'.repeat(200)
+      element.scrollTop = element.scrollHeight
+      return { top: element.scrollTop, height: element.clientHeight, total: element.scrollHeight,
+        overflow: element.scrollWidth - element.clientWidth, horizontal: document.documentElement.scrollWidth - innerWidth }
+    }, child)
+    assert.ok(result.top > 0 && result.top + result.height >= result.total - 1 && result.overflow <= 1 &&
+      result.horizontal <= 0, `${selector} ${tab.viewportSize().width} ${JSON.stringify(result)}`)
+  }
+  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [768, 1024]]) {
+    await tab.setViewportSize({ width, height })
+    const session = await tab.context().newCDPSession(tab)
+    await session.send('Emulation.setSafeAreaInsetsOverride', { insets: width > height
+      ? { left: 44, right: 44, bottom: 16 } : { top: 32, bottom: 24 } })
+    await reach('#memories')
+    await tab.tap('nav button:first-child')
+    await reach('#open')
+    await scroll('#viewer-copy', '#note')
+    await reach('#next')
+    await reach('#viewer .close')
+    await reach('#back')
+    await reach('#memories')
+    await tab.tap('#invitation')
+    await tab.waitForSelector('#letter[data-letter-state=open]')
+    await scroll('.letter-paper', '#letter-body')
+    await reach('#letter .close')
+    await reach('#music-toggle')
+    await tab.waitForSelector('[data-action=close]')
+    await reach('[data-action=close]')
+    await session.detach()
+  }
+})
