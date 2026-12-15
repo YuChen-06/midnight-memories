@@ -8,6 +8,7 @@ const paths: Record<string, string> = {
   tree: 'M12 1 6 9h3l-5 5h4l-6 6h20l-6-6h4l-5-5h3ZM12 20v3',
   moon: 'M20.8 14A9 9 0 0 1 10 3 9.2 9.2 0 1 0 20.8 14ZM17 2v6m-3-3h6M21 9v2m-1-1h2',
   pause: 'M8.5 5.5v13m7-13v13',
+  hand: 'M5 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v9l2-3a1.7 1.7 0 0 1 3 1.6l-4 7Q16 22 12 22q-7 0-7-9Z',
   play: 'M7 4.5 19 12 7 19.5Z',
   expand: 'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',
   shrink: 'M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5',

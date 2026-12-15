@@ -152,3 +152,31 @@ test('cleanup invalidates late playback and releases the native source', async (
 
   assert.deepEqual([video.pauseCalls, video.src, video.loadCalls, host.hidden, host.children.length, video.hidden], [1, '', 1, true, 0, true])
 })
+
+test('explicit motion-video supports one muted play per hold, release and cancellation', async () => {
+  const { window } = installDom()
+  const { host, video, button, cleanup } = mounted({ type: 'motion-video', videoSrc: '/clip.mp4' })
+  assert.deepEqual([video.muted, video.playsInline, video.src], [true, true, ''])
+  host.dispatchEvent(new Event('holdstart'))
+  host.dispatchEvent(new Event('holdstart'))
+  assert.deepEqual([video.playCalls, video.src], [1, '/clip.mp4'])
+  host.dispatchEvent(new Event('holdend'))
+  await Promise.resolve()
+  assert.deepEqual([video.src, video.hidden, button.hidden], ['', true, false])
+  button.dispatchEvent(new Event('click'))
+  host.dispatchEvent(new Event('holdend'))
+  assert.equal(video.src, '/clip.mp4')
+  window.dispatchEvent(new Event('pagehide'))
+  assert.equal(video.src, '')
+  cleanup()
+  host.dispatchEvent(new Event('holdstart'))
+  assert.equal(video.playCalls, 2)
+})
+
+test('old live-photo MP4 entries never request Apple playback', () => {
+  installDom()
+  const { video, button, cleanup } = mounted({ photoSrc: './photo.jpg', videoSrc: './clip.mp4' })
+  button.dispatchEvent(new Event('click'))
+  assert.equal(video.src, './clip.mp4')
+  cleanup()
+})

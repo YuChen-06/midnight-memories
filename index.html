@@ -20,10 +20,19 @@
         </div>
         <div class="tools">
           <button id="motion" class="circle" aria-label="Pause motion" data-icon="pause"></button>
+          <button id="hand" hidden class="circle" aria-label="Hand control" aria-pressed="false" aria-controls="hand-info" data-icon="hand"></button>
           <button id="help" class="circle" aria-label="How to explore" data-icon="help"></button>
           <button id="fullscreen" class="circle" aria-label="Enter fullscreen" data-icon="expand"></button>
         </div>
       </header>
+      <section id="hand-info" popover aria-label="Hand control">
+        <button class="close circle" aria-label="Close hand control guide" popovertarget="hand-info" popovertargetaction="hide" data-icon="close"></button>
+        <h2>Hand control</h2>
+        <p>Your camera stays on this device. Video and hand data are never uploaded.</p>
+        <p>Point to explore, pinch to choose. Move an open palm to turn the tree.</p>
+        <button id="enable-hand">Enable Hand Control</button>
+      </section>
+      <span id="hand-status" role="status" hidden></span>
       <footer>
         <button id="memories" popovertarget="index" aria-label="Memories"><span data-icon="index"></span><span class="label">Memories</span></button>
         <div id="index" popover>
@@ -47,6 +56,7 @@
       <section id="fallback" hidden role="status"></section>
       <div id="music" hidden><button id="music-toggle" class="circle" aria-label="Open music player" data-icon="music"></button></div>
     </main>
+    <span id="hand-cursor" popover="manual" aria-hidden="true"></span>
     <div id="access-gate" hidden></div>
     <p id="startup-error" role="alert" hidden>Could not load this experience. Check the content or reload the page.</p>
     <dialog id="instructions" aria-labelledby="guide-title">

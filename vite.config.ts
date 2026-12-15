@@ -1,7 +1,12 @@
 import { defineConfig } from 'vite'
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { handAssets } from './tools/hand-assets.ts'
 import { parseEnv } from 'node:util'
 import { join, resolve } from 'node:path'
+
+function handSource(file: string) {
+  return join(file.endsWith('.task') ? 'public/hand-v1' : 'node_modules/@mediapipe/tasks-vision', file)
+}
 
 export function readDevContent(
   root: string,
@@ -46,6 +51,16 @@ export default defineConfig(({ mode, command, isPreview }) => {
     plugins: [{
       name: 'content-boundaries',
       enforce: 'pre',
+      configureServer(server) {
+        if (personal) return
+        server.middlewares.use('/hand-v1', (request, response, next) => {
+          const file = request.url?.slice(1) ?? ''
+          if (!handAssets.has(file)) return next()
+          response.setHeader('Content-Type', file.endsWith('.wasm') ? 'application/wasm'
+            : file.endsWith('js') ? 'text/javascript' : 'application/octet-stream')
+          response.end(readFileSync(handSource(file)))
+        })
+      },
       load(id) {
         if (!privateContent && ['private', 'dist-personal'].some(dir => id.startsWith(resolve(dir) + '/'))) {
           this.error('Private files cannot be imported in public or sample builds')
@@ -68,6 +83,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
         copyFileSync('node_modules/three/LICENSE', join(output.dir, 'three-license.txt'))
         let headers = readFileSync('public/_headers', 'utf8')
         if (personal) {
+          headers = headers.replace('camera=(self)', 'camera=()')
           for (const file of ['midnight.webp', 'star.svg']) copyFileSync(`public/${file}`, join(output.dir, file))
           writeFileSync(join(output.dir, 'robots.txt'), 'User-agent: *\nDisallow: /\n')
           headers = headers.replace('/*\n', '/*\n  X-Robots-Tag: noindex, nofollow, noarchive\n')
@@ -75,10 +91,16 @@ export default defineConfig(({ mode, command, isPreview }) => {
           headers += '\n/versioned/*\n  Cache-Control: public, max-age=31536000, immutable\n'
         } else {
           writeFileSync(join(output.dir, 'robots.txt'), 'User-agent: *\nAllow: /\n')
+          mkdirSync(join(output.dir, 'hand-v1/wasm'), { recursive: true })
+          for (const file of handAssets.keys()) {
+            copyFileSync(handSource(file), join(output.dir, 'hand-v1', file))
+            headers += `\n/hand-v1/${file}\n  Cache-Control: public, max-age=31536000, immutable\n`
+          }
         }
         const rules = Object.keys(bundle)
           .filter(file => /^assets\/.+-[\w-]{8}\.(js|css|woff2?)$/.test(file))
-          .map(file => `\n/${file}\n  Cache-Control: public, max-age=31536000, immutable\n`)
+          .map(file => `\n/${file}\n  Cache-Control: public, max-age=31536000, immutable\n` +
+            (file.startsWith('assets/hand.worker-') ? "  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'\n" : ''))
         writeFileSync(join(output.dir, '_headers'), headers + rules.join(''))
       },
     }],

@@ -27,7 +27,7 @@ export type ControlInput = MouseInput | HandInput
 
 export type HandSample = Omit<HandInput, 'kind'>
 export type HandFrame = { type: 'frame', timestamp: number, image: ImageData | ImageBitmap }
-export type HandControlWorkerRequest = { type: 'start' } | HandFrame | { type: 'stop' }
+export type HandControlWorkerRequest = { type: 'start', assetBase?: string } | HandFrame | { type: 'stop' }
 
 export type HandControlWorkerEvent =
   | { type: 'ready' }

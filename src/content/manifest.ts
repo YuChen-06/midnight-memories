@@ -27,7 +27,12 @@ export interface LivePhotoMemory extends MemoryDetails {
   photoTime?: number
 }
 
-export type Memory = ImageMemory | LivePhotoMemory
+export interface MotionVideoMemory extends MemoryDetails {
+  type: 'motion-video'
+  videoSrc: string
+}
+
+export type Memory = ImageMemory | LivePhotoMemory | MotionVideoMemory
 
 export interface Manifest {
   groups: MemoryGroup[]
@@ -35,7 +40,7 @@ export interface Manifest {
 }
 
 function validMedia(source: string) {
-  if (!source?.trim() || source !== source.trim() || source.startsWith('//') || source.includes('\\')) return false
+  if (typeof source !== 'string' || !source.trim() || source !== source.trim() || source.startsWith('//') || source.includes('\\')) return false
   try {
     const url = new URL(source, 'https://local.invalid')
     return url.protocol === 'https:' && !url.username && !url.password
@@ -67,6 +72,8 @@ export function validateManifest(manifest: Manifest) {
         (memory.photoTime !== undefined && (!Number.isFinite(memory.photoTime) || memory.photoTime < 0))) {
         throw new Error('Invalid Live Photo')
       }
+    } else if (memory.type === 'motion-video') {
+      if (!validMedia(memory.videoSrc)) throw new Error('Invalid Motion Video')
     } else if (memory.type !== 'image') throw new Error('Unknown media type')
   }
   if (!groups.size || used.size !== groups.size) throw new Error('Empty collection')

@@ -31,11 +31,6 @@ canvas:active { cursor: grabbing }
 .arriving :is(canvas, .brand img, h1, .brand p, .tools, footer) { opacity: 0 }
 .arriving #music { visibility: hidden }
 #invitation, #music-toggle { color: var(--gold) }
-#music-toggle {
-  position: fixed;
-  bottom: calc(var(--bottom) + 5px);
-  right: var(--right);
-}
 #startup-error { position: fixed; inset: 40% 10% auto; text-align: center; z-index: 10 }
 svg { display: block; stroke: currentColor; stroke-width: 1.55; fill: none; stroke-linecap: round; stroke-linejoin: round }
 button {
@@ -53,7 +48,7 @@ button {
   transition: background .24s, color .24s, border-color .24s;
 }
 button:focus-visible, .guide-copy:focus-visible, #viewer-copy:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px }
-button:hover, button[aria-pressed="true"] { background: #ecc67b21; color: var(--gold) }
+button:hover, button[data-hand-hover], button[aria-pressed="true"] { background: #ecc67b21; color: var(--gold) }
 .circle, #index, #collection, #tip {
   border: 1px solid var(--line);
   background: var(--glass);
@@ -82,7 +77,56 @@ h1 { font: 600 clamp(28px, 2.4vw, 43px)/1 var(--serif); letter-spacing: -.035em 
 }
 .brand p { margin: 9px 0 0 2px }
 .tools, #memories, #index, #collection { gap: 12px; pointer-events: auto }
-.tools button { position: relative }
+.tools {
+  gap: 0;
+  padding: 3px;
+  border-radius: 28px;
+  border: 1px solid #ddeaff38;
+  background: linear-gradient(155deg,#203c5799,#061326c2);
+  backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px #e9f4ff1f, 0 6px 20px #02091830;
+}
+.tools button { position: relative; border: none; background: none; backdrop-filter: none }
+.tools button:is(:hover,[aria-pressed=true]) { color: var(--gold); background: #f4d39618 }
+.tools svg { width: 18px; height: 18px }
+#hand-info {
+  position: fixed;
+  margin: 0;
+  inset: calc(var(--top) + 70px) var(--right) auto auto;
+  max-height: calc(100dvh - var(--top) - var(--bottom) - 70px);
+  width: min(340px, calc(100vw - var(--left) - var(--right)));
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: linear-gradient(145deg,#172d43fa,#081426fa);
+  color: #fff8ea;
+  padding: 22px;
+  box-shadow: 0 14px 40px #0006;
+}
+#hand-info .close { position: absolute; top: 10px; right: 10px }
+#hand-info h2 { font-size: 29px; margin: 0 0 16px }
+#hand-info p { margin-bottom: 12px; line-height: 1.55; color: #dce6f3 }
+#enable-hand { color: #091629; background: var(--gold); border-radius: 24px; min-height: 44px; width: 100% }
+#hand-status {
+  position: fixed;
+  top: calc(var(--top) + 68px);
+  right: var(--right);
+  font-size: 12px;
+  color: var(--gold);
+  text-shadow: 0 1px 3px #010510;
+  pointer-events: none;
+}
+#hand-cursor {
+  position: fixed;
+  inset: 0 auto auto 0;
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  border-radius: 50%;
+  border: 1.5px solid #fff2d9;
+  background: #ffd1866b;
+  box-shadow: 0 0 7px #412415;
+}
 .tools button::after, #tip {
   font-size: 12px;
   white-space: nowrap;
@@ -116,7 +160,7 @@ footer {
 #collection, .hints { grid-column: 2 }
 #memories {
   position: absolute;
-  left: 0;
+  right: 0;
   bottom: 5px;
   height: 44px;
   padding: 0 15px;
@@ -129,7 +173,7 @@ footer {
 #memories:hover { border-color: var(--gold) }
 #index {
   margin: 0;
-  inset: auto auto calc(var(--bottom) + 60px) var(--left);
+  inset: auto var(--right) calc(var(--bottom) + 60px) auto;
   border-radius: 21px;
   color: inherit;
   max-height: min(70dvh, calc(100dvh - var(--bottom) - 60px - var(--top)));
@@ -285,9 +329,9 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
   .brand { gap: 6px }
   .brand p { font-size: 8px; letter-spacing: .18em; margin-top: 5px }
   .brand img { width: 28px; height: auto }
-  .tools { gap: 4px }
+  .tools { flex: none; padding: 1px }
   .hints { display: none }
-  footer { grid-template-columns: 52px minmax(0, 1fr) 110px }
+  footer { grid-template-columns: 110px minmax(0, 1fr) 52px }
   footer:has(#collection:not([hidden])) #memories { width: 44px; padding: 0 }
   footer:has(#collection:not([hidden])) #memories .label { display: none }
   #collection { gap: 2px }
@@ -306,11 +350,12 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
   footer { grid-template-columns: 0 minmax(0, 1fr) 0 }
   #collection { margin-bottom: 64px; width: 100% }
   #group-title { flex: 1 }
-  footer:has(#collection:not([hidden])) #memories { width: auto; padding-inline: 15px }
-  footer:has(#collection:not([hidden])) #memories .label { display: inline }
+  #memories { width: 44px; padding: 0 }
+  #memories .label { display: none }
+  .brand p { display: none }
 }
 @media (max-width: 375px) {
-  .brand p { display: none }
+  .brand p, .brand img { display: none }
 }
 @media (max-height: 540px) {
   :root { --top: calc(var(--safe-top) + 10px); --bottom: calc(var(--safe-bottom) + 10px) }

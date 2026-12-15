@@ -94,9 +94,13 @@ async function convert(command, source, target, size, quality) {
   await rename(temporary, target)
 }
 
-async function copyMotion(source, target) {
-  if (await exists(target)) return
-  await copyFile(source, target)
+async function copyOriginal(source, output, hash) {
+  const extension = extname(source)
+  const name = `${slug(basename(source, extension))}-${hash}${extension.toLowerCase()}`
+  const target = join(output, name)
+  if (!(await exists(target))) await copyFile(source, target)
+  else if (await digest(target) !== hash) throw new Error('Conflicting original media file')
+  return name
 }
 
 function importName(index) {
@@ -111,6 +115,7 @@ function draftText(items, draftPath, output) {
     `import ${importName(index)}Thumbnail from './${importRoot}/${item.files.thumbnail}'`,
     `import ${importName(index)}Medium from './${importRoot}/${item.files.medium}'`,
     `import ${importName(index)}Image from './${importRoot}/${item.files.image}'`,
+    ...(item.files.original ? [`import ${importName(index)}Original from './${importRoot}/${item.files.original}'`] : []),
     ...(item.files.motion ? [`import ${importName(index)}Motion from './${importRoot}/${item.files.motion}'`] : []),
   ])
   const memories = items.map((item, index) => `    {
@@ -123,8 +128,8 @@ function draftText(items, draftPath, output) {
       medium: ${importName(index)}Medium,
       image: ${importName(index)}Image,
       featured: ${index < 10},
-      type: '${item.files.motion ? 'live-photo' : 'image'}',
-      ${item.files.motion ? `photoSrc: ${importName(index)}Image,
+      type: '${item.files.original ? 'live-photo' : item.files.motion ? 'motion-video' : 'image'}',${item.files.original ? `
+      photoSrc: ${importName(index)}Original,` : ''}${item.files.motion ? `
       videoSrc: ${importName(index)}Motion,` : ''}
     },`).join('\n')
   return `import type { Manifest } from '${manifestSpecifier}'\n\n${imports.join('\n')}\n\nexport default {\n  groups: [{ id: 'imported', title: 'Imported memories', icon: 'snow' }],\n  memories: [\n${memories}\n  ],\n} satisfies Manifest\n`
@@ -146,6 +151,7 @@ async function prepare(args) {
   const items = []
   const motionFiles = new Map(files
     .filter(file => motionExtensions.has(extname(file).toLowerCase()))
+    .sort((left, right) => Number(/\.mov$/i.test(left)) - Number(/\.mov$/i.test(right)))
     .map(file => [`${dirname(file)}\0${basename(file, extname(file)).toLowerCase()}`, file]))
   images.sort((left, right) => {
     const leftMotion = motionFiles.has(`${dirname(left)}\0${basename(left, extname(left)).toLowerCase()}`)
@@ -169,10 +175,10 @@ async function prepare(args) {
     if (includeMotion) {
       const motion = motionFiles.get(`${dirname(source)}\0${basename(source, extname(source)).toLowerCase()}`)
       if (motion) {
-        const motionHash = await digest(motion)
-        const motionName = `${slug(basename(motion, extname(motion)))}-${motionHash}${extname(motion).toLowerCase()}`
-        files.motion = motionName
-        await copyMotion(motion, join(output, motionName))
+        files.motion = await copyOriginal(motion, output, await digest(motion))
+        if (/\.jpe?g$/i.test(source) && /\.mov$/i.test(motion)) {
+          files.original = await copyOriginal(source, output, hash)
+        }
       }
     }
     const modified = await stat(source)
@@ -187,6 +193,7 @@ async function prepare(args) {
   await mkdir(dirname(draft), { recursive: true })
   await writeFile(draft, draftText(items, draft, output), 'utf8')
   console.log(`Prepared ${items.length} images`)
+  if (items.some(item => item.files.motion)) console.warn('Original paired media retains metadata, including any location data. Review before sharing.')
   console.log(`Media output: ${output}`)
   console.log(`Manifest draft: ${draft}`)
 }

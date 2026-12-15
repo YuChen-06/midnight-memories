@@ -4,6 +4,13 @@ export function createHandWorker() {
   return new Worker(new URL('./hand.worker.ts', import.meta.url), { type: 'module' })
 }
 
+export function startHandWorker(worker: HandControlWorkerPort) {
+  if (typeof document === 'undefined') return worker.postMessage({ type: 'start' })
+  const directory = new URL('hand-v1/', document.baseURI)
+  if (directory.origin !== location.origin) throw new Error('Invalid hand asset origin')
+  worker.postMessage({ type: 'start', assetBase: directory.href })
+}
+
 function release(image?: HandFrame['image']) {
   if (image && 'close' in image) image.close()
 }
@@ -83,11 +90,13 @@ export async function capture(
   await video.play()
   if (signal.aborted) return
   let last = -Infinity
-  async function next(timestamp: number) {
+  let lastMediaTime = -Infinity
+  async function next(timestamp: number, metadata: VideoFrameCallbackMetadata) {
     if (signal.aborted) return
     try {
-      if (timestamp - last >= 50) {
+      if (timestamp - last >= 50 && metadata.mediaTime !== lastMediaTime) {
         last = timestamp
+        lastMediaTime = metadata.mediaTime
         submit(await createImageBitmap(video), timestamp)
       }
       if (!signal.aborted) callback = video.requestVideoFrameCallback(next)

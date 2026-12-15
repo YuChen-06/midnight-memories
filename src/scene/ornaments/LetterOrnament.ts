@@ -3,11 +3,12 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Shape, ShapeGeometry, Sprite,
   SpriteMaterial, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3, type PerspectiveCamera,
 } from 'three'
-import { seeded } from '../../config/scene'
+import { seeded } from '../../config/scene.ts'
+import { attachToRibbon } from '../ribbon/attachment.ts'
 
 export function createLetterOrnament(path: CatmullRomCurve3) {
   const root = new Group()
-  root.position.copy(path.getPoint(.36))
+  const updateAttachment = attachToRibbon(path, .36, root.position)
   const anchor = root.position.clone().setY(0).normalize().multiplyScalar(.78).setY(-.34)
   const cord = new CatmullRomCurve3([new Vector3(), anchor.clone().multiplyScalar(.55).setY(-.09), anchor])
   const gold = new MeshStandardMaterial({
@@ -62,6 +63,7 @@ export function createLetterOrnament(path: CatmullRomCurve3) {
   const map = new CanvasTexture(canvas)
   map.colorSpace = SRGBColorSpace
   const hit = new Mesh(new PlaneGeometry(1.04, .68), new MeshBasicMaterial({ map }))
+  hit.userData.anchor = root.position
   hit.position.y = -.44
   const layers = new Mesh(new BoxGeometry(1.04, .68, .04), new MeshBasicMaterial({ color: 0xc39960 }))
   layers.position.z = -.021
@@ -99,13 +101,14 @@ export function createLetterOrnament(path: CatmullRomCurve3) {
   pendant.add(hit)
 
   function update(camera: PerspectiveCamera, time: number, hovered: boolean, amount: number) {
+    updateAttachment()
     root.visible = amount > 0
     root.scale.setScalar(MathUtils.smoothstep(amount, 0, 1))
     pendant.quaternion.copy(camera.quaternion)
     pendant.rotateZ(-.1 + .064 * Math.sin(time * 1.08))
     pendant.rotateY(.12 + .085 * Math.sin(time * .76))
     pendant.scale.setScalar(hovered ? .83 : .75)
-    light.material.opacity = hovered ? .94 : .18 + .035 * Math.sin(time * 1.65)
+    light.material.opacity = hovered ? .58 : .14 + .024 * Math.sin(time * 1.65)
   }
   return { root, hit, update }
 }

@@ -10,6 +10,7 @@ npm run check
 npm test
 npm run test:browser
 npm run test:mobile
+npm run test:interaction
 npm run build:sample
 npm run build:pages
 npm run deploy:demo
@@ -25,7 +26,9 @@ After testing on a clean `main`, run `npm run deploy:demo -- --publish` with loc
 
 Verify both origins separately in Chrome, including the invitation and player, a warm reload, a cache bypass and a new session. On a regression confirm the mapping and current version again, then run `node_modules/.bin/wrangler versions deploy -c wrangler.jsonc "$STABLE_VERSION@100%"` using the recorded ID. Verify the restored entry and all its dependencies. Rollback does not restore external resources.
 
-HTML revalidates on the Worker. Only known fingerprinted resources receive immutable caching. Pages sets its own headers. A tab can still request an older chunk during propagation or rollback. Keep the bounded reload in `src/main.ts`, avoid split deployments and verify a missing chunk returns 404. A single location cannot prove global propagation.
+HTML revalidates on the Worker. Known fingerprinted assets and the six verified `hand-v1/` files receive immutable caching. Pages sets its own headers. A tab can still request an older chunk during propagation or rollback. Keep the bounded reload in `src/main.ts`, avoid split deployments and verify a missing chunk returns 404. A single location cannot prove global propagation.
+
+The interaction suite uses Chrome fake video, FFmpeg and Apple’s CDN. Run `HAND_URL=https://christmas.ychub.xyz/ node --test tests/hand-ui.mjs` and repeat with the full Pages URL. Check for an idle first visit and same-origin downloads after consent. On the Worker verify `camera=(self)`, blocked microphone access and the hand Worker’s own CSP. Never broaden camera access for embeds. Keep the Personal and sample camera policy disabled.
 
 ## Personal Cloudflare release
 

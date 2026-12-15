@@ -1,5 +1,6 @@
 import { validateManifest } from '../content/manifest'
 import { type RuntimeConfig, validPin } from '../content/config'
+import { musicWidget } from '../features/music/widget'
 
 export async function launch(signal: AbortSignal, config: RuntimeConfig) {
   const { experience } = config
@@ -28,30 +29,38 @@ export async function launch(signal: AbortSignal, config: RuntimeConfig) {
   if (!experience.music.enabled) return
   const host = document.querySelector<HTMLElement>('#music')!
   const toggle = document.querySelector<HTMLButtonElement>('#music-toggle')!
-  host.hidden = false
-  toggle.onclick = async () => {
-    toggle.disabled = true
+  const { root, play, reset } = musicWidget(host, toggle, experience.music, signal)
+  let dispose: (() => void) | undefined
+  async function open(event: MouseEvent) {
+    if (dispose || toggle.disabled) return
+    const playNow = event.currentTarget === play
+    toggle.disabled = play.disabled = true
     try {
       const { mountMusic } = await import('../features/music/MusicPlayer')
       if (signal.aborted) return
-      const dispose = mountMusic(host, experience.music)
-      host.querySelector('button')?.focus()
-      host.querySelector('[data-action="close"]')?.addEventListener('click', () => {
-        signal.removeEventListener('abort', dispose)
-        dispose()
-        toggle.disabled = host.hidden = false
-        host.replaceChildren(toggle)
+      reset()
+      dispose = mountMusic(root, experience.music, playNow)
+      root.querySelector('[data-action="close"]')!.addEventListener('click', () => {
+        dispose?.()
+        dispose = undefined
+        reset(true)
         toggle.focus({ preventScroll: true })
       }, { once: true })
-      signal.addEventListener('abort', dispose, { once: true })
+      const target = play.disabled ? toggle : play
+      target.focus({ preventScroll: true })
     } catch {
-      toggle.disabled = false
+      reset()
       toggle.title = 'Music unavailable. Try again.'
     }
   }
+  toggle.addEventListener('click', open, { signal })
+  play.addEventListener('click', open, { signal })
   signal.addEventListener('abort', () => {
-    toggle.onclick = null
+    dispose?.()
     toggle.disabled = false
+    toggle.removeAttribute('aria-expanded')
+    toggle.removeAttribute('aria-controls')
+    toggle.replaceChildren()
     host.replaceChildren(toggle)
     host.hidden = true
   }, { once: true })

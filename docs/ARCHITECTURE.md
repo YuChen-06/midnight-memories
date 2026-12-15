@@ -13,7 +13,7 @@
 
 The lake, sky, forest and mountains are one locally generated scenic backdrop. The interactive foreground is 3D. A seeded generator places 10,000 points on drooping branch clusters with looser tips. Point attributes hold color, size, phase and brightness. The vertex shader animates breathing, twinkle and a spatial pulse. A second cloud handles snow and ambient motes.
 
-The ribbon samples a `CatmullRomCurve3`. Each cross-section has four corners, two broad surfaces and thin edges. The strip rolls about its tangent and tapers at the tail. A view-dependent shader moves a narrow satin highlight between gold edges. One `InstancedMesh` carries the flecks. Only the narrow hanging cords use tube geometry. The star has emissive facets and a camera-facing glow. Branch lighting varies with depth, and the snow shader softens near-camera flakes. The composer runs `RenderPass`, `UnrealBloomPass` and `OutputPass`.
+The Champagne Satin style uses a tapered four-corner strip along a `CatmullRomCurve3`. A fixed-step Verlet solver pins every 24th node and bounds stretch, bending and displacement. It runs at 60 Hz on large screens and 30 Hz with half the nodes on medium screens. Compact screens and reduced motion keep the rest curve. Each update writes existing vertex buffers before positioning the photo hangers, markers and envelope on that same curve. One `InstancedMesh` carries gold flecks. Only hanging cords use tubes. The star has shaded facets and a camera-facing glow. The composer runs `RenderPass`, `UnrealBloomPass` and `OutputPass`.
 
 ## Interaction and resource lifetime
 
@@ -41,15 +41,15 @@ The viewer stays a native dialog. It does not create another Three.js object, re
 
 `SceneManager` converts pointer coordinates into a camera-facing world plane. It smooths the position and velocity once per render frame, then writes shared uniforms to the tree particle shader and ribbon shader. The particle vertex shader calculates local influence and a short wake. Ornament hover uses the existing meshes and collection cards. No JavaScript loop mutates the particle buffer. Modal state, reduced motion, pointer leave, context loss and disposal zero the dynamic response.
 
-Music has an independent lifecycle. The first click imports its widget. The singleton audio element has no source until Play. The playback controller ignores stale rejections and releases the source on teardown. The optional gate lives before navigation. A single successful six-digit entry unmounts it and starts concurrent imports of the personal manifest and scene. Reload clears the unlock. There is no session credential.
+The lower-left music widget loads the playback controller on first use. Only Play assigns the audio source. Drag the handle or use its arrow keys to dock. Home resets the corner. Collapsing preserves playback and closing releases the source. The optional gate lives before navigation. A single successful six-digit entry unmounts it and starts concurrent imports of the personal manifest and scene. Reload clears the unlock. There is no session credential.
 
 ### Hand-control boundary
 
-`src/features/hand-control/` is isolated from the application. No production UI, camera request, inference model or Worker is shipped. An experimental caller must explain local-only video processing before an explicit start and inject the video provider. The Worker processes one frame at a time. The sender retains only the newest pending frame. Stop, modal entry, backgrounding and errors end the session and stop all tracks. The adapter smooths position, gates by confidence and requires 150 ms of stable pinch with separate engage and release distances. No gesture is wired to a production action.
+On secure public builds the hand button shows a privacy explanation. A trusted Enable click loads `connect.ts` and the module Worker. After initialization, the browser requests video only. Pages and the Worker site have separate permissions. The versioned `hand-v1/` files come from the pinned npm package and a checked model. The release inventory verifies all six SHA-256 digests including LICENSE and NOTICE. Change the directory when updating these immutable files. Sample and Personal builds omit them and keep camera access disabled.
 
-`tests/hand-worker.mjs` runs `detectForVideo()` in a Chrome module Worker over loopback. It checks the first and newest of six blank frames, canvas stream cleanup and model failure. The pinned model weighs 7.82 MB and the test WASM 14.75 MB. Keep both outside the site. Before exposing controls, verify model redistribution rights and measure false triggers, misses, latency and recovery across lighting, distance, hand dominance, occlusion and multiple hands. Retain only aggregate results.
+The Worker attempts GPU inference, falls back to CPU and filters `fetch` before importing MediaPipe. It permits only same-origin GETs for the model and WASM resources. Frames stay local. The sender keeps one in flight and only the newest pending bitmap. The filter mirrors once, smooths movement and requires 150 ms of stable pinch with separate engage and release thresholds. Point and pinch share scene picking with pointer input. Open palms rotate through OrbitControls. Dialogs restrict selection to their own controls and allow a pinch hold over motion media. Stop, context loss, backgrounding, track loss, teardown or failure end capture. No automatic restart.
 
-Run the experiment separately with Node 24 and Playwright Chromium or `PLAYWRIGHT_EXECUTABLE_PATH`. The test verifies both downloaded files by SHA-256. Keep the assets outside the repository.
+Run the standalone inference test with Node 24 and Playwright Chromium or `PLAYWRIGHT_EXECUTABLE_PATH`. This checks first/newest frame selection, cleanup and failure paths. Fake streams and landmark replay cannot establish human accuracy. For live evaluation record only aggregate errors, latency and recovery across lighting, distance, hand dominance and occlusion.
 
 ```sh
 export HAND_ASSETS="$(mktemp -d)"
@@ -62,7 +62,7 @@ node --test tests/hand-worker.mjs
 
 The renderer caps DPR at 1.6. With a short side of 540 CSS pixels or less it uses at most 1.35, draws 320 snow points and bypasses bloom. The 10,000 tree particles remain. Hidden pages and context loss suspend rendering and collection motion. The index remains usable during loss. Restoring the context resizes the renderer and composer. Reduced motion disables idle animation and damping. Teardown releases listeners, controls, passes, geometries, materials and textures.
 
-Still images remain visible until explicit muted inline playback starts. End, failure, page hiding, navigation and teardown release the source. `photoTime` marks the still within a pair. Seeking to it would skip the beginning. Native playback meets the current still-first requirement without adding a player SDK. Apple-specific synchronization and real MOV codec compatibility remain unverified.
+Still images remain visible until explicit muted inline playback starts. End, failure, page hiding, navigation and teardown release the source. Ordinary `motion-video` and legacy WebP or MP4 pairs use native playback. A JPEG and MOV `live-photo` loads Apple’s SDK only on explicit play or hold. FULL playback uses `photoTime` in seconds from the manifest or metadata. Missing timing, a failed integrity check or an unsupported codec leaves the still. Both adapters mute video and leave the user's music state alone.
 
 | Platform | Validation boundary |
 | --- | --- |
@@ -90,7 +90,7 @@ Workers uses `public/_headers` for HTML, mutable media and future JSON manifests
 
 `src/content/manifest.ts` defines `Manifest`, `MemoryGroup` and the discriminated `Memory` union. Use unique IDs, existing group IDs, nonempty groups and valid calendar dates. The viewer tries `medium`, then the Live Photo still `photoSrc` when present, then `image`. The full-size button can bypass the preview. Imported files receive content hashes under `/versioned/`. Browser-supported JPEG, PNG, WebP and AVIF can be used directly. Convert HEIC offline.
 
-For `live-photo`, `videoSrc` is assigned only on explicit play. Changing or closing a memory cancels the previous viewer session and releases video resources. A blocked video leaves the still usable. `photoTime` is validated for future Apple playback. The checked-in WebPs include a separate 192px thumbnail and 768px illustration for each demo story.
+The checked-in WebPs include a separate 192px thumbnail and 768px illustration for each demo story. The public story set contains no Apple media.
 
 ## Personal media tooling
 
@@ -100,10 +100,10 @@ Keep `public/` entirely synthetic. For future personal authoring, copy `private.
 npm run personal:media -- prepare --input /outside/repo [--motion] [--output private/media] [--draft private/manifest.draft.ts]
 ```
 
-Review draft dates (UTC file modification time), groups, titles, notes and featured flags before merging. ImageMagick strips image metadata and caps long edges at 320, 960 and 2400 pixels. `--motion` copies matching MOV or MP4 files unchanged. Remove sensitive video metadata before sharing. Keep original files, private URLs and credentials outside Git. Ignoring a file does not erase its history.
+Review draft dates (UTC file modification time), groups, titles, notes and featured flags before merging. ImageMagick strips metadata from WebP derivatives and caps long edges at 320, 960 and 2400 pixels. `--motion` preserves original MOV or MP4 bytes and the matching JPEG for MOV pairs. Verify the actual pairing, rights and metadata before use. Original files can include GPS coordinates. Withhold sensitive originals. Keep private media, URLs and credentials outside Git.
 
 `tools/personal-media.mjs` is a local-only Node CLI. It calls the installed ImageMagick binary, refuses symlinks and unsupported input, writes content-hashed WebP variants, and never overwrites an existing draft. The generated draft stays outside the public module graph until the user edits and places it in the ignored Personal directory.
 
 `npm run personal:check` builds the Personal output first, then checks the private directory marker, symlink boundary, empty local images and unsafe HTTP configuration URLs. The runtime still validates the complete Manifest before mounting the scene. Remote media must use HTTPS and anonymous CORS.
 
-The media tool does not upload files, alter originals or create a server-side content store. Motion video remains an explicit viewer request. Apple-specific Live Photo synchronization remains a future compatibility task.
+The media tool runs locally. A generated JPEG and MOV can exercise the SDK but cannot validate the metadata of an iPhone export.

@@ -24,9 +24,11 @@ test('Chromium Worker runs HandLandmarker on the first and newest synthetic fram
   const archive = join(assets, 'mediapipe-tasks-vision-1.4.0.tgz')
   await verified(archive, '90c7f13f997d961821da79409f9bfa4c943641e5786d2142da26970a74adfae1')
   execFileSync('tar', ['-xzf', archive, '-C', directory])
+  const root = '/midnight-memories/'
+  const base = root + 'hand-v1/'
   const files = new Map([
-    ['/', ['text/html', '<!doctype html>']],
-    ['/hand_landmarker.task', ['application/octet-stream', await verified(join(assets, 'hand_landmarker.task'),
+    [root, ['text/html', '<!doctype html>']],
+    [base + 'hand_landmarker.task', ['application/octet-stream', await verified(join(assets, 'hand_landmarker.task'),
       'fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1')]],
   ])
   for (const name of ['HandControl.ts', 'frames.ts', 'hand.worker.ts', 'landmarks.ts']) {
@@ -34,23 +36,41 @@ test('Chromium Worker runs HandLandmarker on the first and newest synthetic fram
     files.set('/' + name, ['text/javascript', stripTypeScriptTypes(source)])
   }
   for (const name of ['vision_bundle.mjs', 'wasm/vision_wasm_module_internal.js', 'wasm/vision_wasm_module_internal.wasm']) {
-    files.set('/' + name, [name.endsWith('.wasm') ? 'application/wasm' : 'text/javascript', await readFile(join(directory, 'package', name))])
+    files.set(base + name, [name.endsWith('.wasm') ? 'application/wasm' : 'text/javascript', await readFile(join(directory, 'package', name))])
   }
+  const requests = new Set()
+  const probeRequests = []
   const server = createServer((request, response) => {
+    requests.add(request.url)
+    if (request.url === '/probe/hand_landmarker.task') {
+      probeRequests.push([request.method, request.headers.cookie, request.headers.authorization, request.headers.referer])
+      return response.writeHead(302, { location: '/unexpected-redirect' }).end()
+    }
     const file = files.get(request.url)
     if (!file) return response.writeHead(404).end()
     response.writeHead(200, {
       'content-type': file[0], 'content-security-policy': "default-src 'self' 'wasm-unsafe-eval'",
-      'permissions-policy': 'camera=(), microphone=()',
+      'permissions-policy': 'camera=(self), microphone=()',
     }).end(file[1])
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   context.after(() => server.close())
-  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH })
+  const browser = await chromium.launch({
+    executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH, args: ['--use-fake-device-for-media-stream'],
+  })
   context.after(() => browser.close())
   const page = await browser.newPage()
-  await page.goto(`http://127.0.0.1:${server.address().port}`)
+  const origin = `http://127.0.0.1:${server.address().port}`
+  const external = []
+  await page.context().route('**/*', route => {
+    const url = new URL(route.request().url())
+    if (url.origin === origin) return route.continue()
+    external.push(url.origin)
+    return route.abort()
+  })
+  await page.goto(origin + root)
+  assert.ok(![...requests].some(path => path.startsWith(base)))
   const result = await page.evaluate(async () => {
     const { createHandControl } = await import('/HandControl.ts')
     const { createHandWorker } = await import('/frames.ts')
@@ -96,6 +116,149 @@ test('Chromium Worker runs HandLandmarker on the first and newest synthetic fram
     states: ['starting', 'active', 'idle'], results: [[1, null], [301, null]], aborted: true,
     transferred: [true, false, false, false, false, true],
   })
+  for (const path of files.keys()) if (path.startsWith(base)) assert.ok(requests.has(path), path)
+
+  await context.test('explicit start captures only fake camera video and dispose releases it', async () => {
+    await page.context().grantPermissions(['camera'], { origin })
+    const result = await page.evaluate(async () => {
+      const { createHandControl } = await import('/HandControl.ts')
+      const { createHandWorker } = await import('/frames.ts')
+      const processed = Promise.withResolvers()
+      const calls = []
+      let stream
+      const control = createHandControl({
+        enabled: true,
+        createWorker() {
+          const worker = createHandWorker()
+          worker.addEventListener('message', ({ data }) => {
+            if (data.type === 'result') processed.resolve()
+          })
+          return worker
+        },
+        async getUserMedia(constraints) {
+          calls.push(constraints)
+          stream = await navigator.mediaDevices.getUserMedia(constraints)
+          return stream
+        },
+        onStateChange({ error }) {
+          if (error) processed.reject(new Error(error))
+        },
+      })
+      const initial = calls.length
+      control.start()
+      await processed.promise
+      control.dispose()
+      return { initial, calls, tracks: stream.getTracks().map(track => [track.kind, track.readyState]) }
+    })
+    assert.deepEqual(result, { initial: 0, calls: [{ video: true, audio: false }], tracks: [['video', 'ended']] })
+  })
+
+  await context.test('Worker rejects foreign asset directories before import', async () => {
+    const result = await page.evaluate(async () => {
+      const { createHandWorker } = await import('/frames.ts')
+      const worker = createHandWorker()
+      const first = new Promise(resolve => worker.onmessage = ({ data }) => resolve(data))
+      worker.postMessage({ type: 'start', assetBase: 'https://example.invalid/hand-v1/' })
+      const response = await first
+      worker.terminate()
+      return response
+    })
+    assert.deepEqual(result, { type: 'error', message: 'Hand model unavailable' })
+  })
+
+  await context.test('import-time telemetry, extra URLs, credentials, redirects and Worker logs are blocked', async () => {
+    files.set('/probe/vision_bundle.mjs', ['text/javascript', `
+      for (const method of ['debug', 'info', 'warn', 'error', 'log', 'trace', 'table']) console[method]('worker-probe')
+      const model = new URL('hand_landmarker.task', import.meta.url)
+      for (const [url, init] of [
+        ['https://odml.pa.googleapis.com/v1/log', { method: 'POST', body: 'probe' }],
+        ['https://example.invalid/hand_landmarker.task'],
+        [model, { method: 'POST' }],
+        [model.href + '?extra=1'],
+        [new URL('wasm/other.js', import.meta.url)],
+        [model, { credentials: 'include', headers: { Authorization: 'probe' }, redirect: 'follow' }],
+      ]) {
+        try {
+          await fetch(url, init)
+          self.postMessage('unexpected')
+        } catch (error) {
+          self.postMessage(error.message === 'Blocked hand request' ? 'blocked' : 'network-error')
+        }
+      }
+      self.postMessage('done')
+    `])
+    await page.context().addCookies([{ name: 'probe', value: 'test', url: origin }])
+    const logs = []
+    const record = entry => { if (entry.text().includes('worker-probe')) logs.push(entry.type()) }
+    page.on('console', record)
+    const messages = await page.evaluate(async () => {
+      const { createHandWorker } = await import('/frames.ts')
+      const worker = createHandWorker()
+      const events = []
+      return new Promise((resolve, reject) => {
+        worker.onmessage = ({ data }) => {
+          if (data === 'done' || data.type === 'error') {
+            worker.terminate()
+            resolve(events)
+          } else events.push(data)
+        }
+        worker.onerror = event => reject(new Error(event.message))
+        worker.postMessage({ type: 'start', assetBase: location.origin + '/probe/' })
+      })
+    })
+    page.off('console', record)
+    assert.deepEqual(messages, [...Array(5).fill('blocked'), 'network-error'])
+    assert.deepEqual(probeRequests, [['GET', undefined, undefined, undefined]])
+    assert.ok(!requests.has('/unexpected-redirect'))
+    assert.deepEqual(logs, [])
+    assert.deepEqual(external, [])
+  })
+
+  for (const failure of ['startup', 'inference']) {
+    await context.test(`GPU ${failure} failure retries on CPU once with the same frame`, async () => {
+      files.set('/vision_bundle.mjs', ['text/javascript', `
+        export const FilesetResolver = { forVisionTasks: () => ({}) }
+        export const HandLandmarker = {
+          async createFromOptions(vision, { baseOptions: { delegate } }) {
+            self.postMessage({ type: 'delegate', delegate })
+            if (delegate === 'GPU' && '${failure}' === 'startup') throw new Error()
+            return {
+              close() { self.postMessage({ type: 'closed', delegate }) },
+              detectForVideo(image, timestamp) {
+                if (delegate === 'GPU' || image.data[0] !== timestamp) throw new Error()
+                return { landmarks: [] }
+              },
+            }
+          },
+        }
+      `])
+      const events = await page.evaluate(async () => {
+        const { createHandWorker } = await import('/frames.ts')
+        const worker = createHandWorker()
+        return new Promise((resolve, reject) => {
+          const events = []
+          worker.onmessage = ({ data }) => {
+            events.push(data.delegate ? data.type + '-' + data.delegate : data.type)
+            if (data.type === 'ready') {
+              const image = new ImageData(2, 2)
+              image.data[0] = 42
+              worker.postMessage({ type: 'frame', image, timestamp: 42 }, [image.data.buffer])
+            }
+            if (data.type === 'result') worker.postMessage({ type: 'stop' })
+            if (data.type === 'stopped') resolve(events)
+            if (data.type === 'error') reject(new Error(data.message))
+          }
+          worker.onerror = event => reject(new Error(event.message))
+          worker.postMessage({ type: 'start' })
+        })
+      })
+      assert.deepEqual(events, [
+        'delegate-GPU',
+        ...failure === 'startup' ? ['delegate-CPU', 'ready'] : ['ready', 'closed-GPU', 'delegate-CPU'],
+        'result', 'closed-CPU', 'stopped',
+      ])
+    })
+  }
 
   for (const reason of ['pagehide', 'hidden', 'modal', 'ended']) {
     async function exerciseVideo(reason) {
@@ -160,7 +323,7 @@ test('Chromium Worker runs HandLandmarker on the first and newest synthetic fram
   }
 
   await context.test('model initialization failure never requests video and preserves mouse input', async () => {
-    files.delete('/hand_landmarker.task')
+    files.delete(base + 'hand_landmarker.task')
     const failure = await page.evaluate(async () => {
       const { createHandControl } = await import('/HandControl.ts')
       const { createHandWorker } = await import('/frames.ts')
@@ -187,4 +350,5 @@ test('Chromium Worker runs HandLandmarker on the first and newest synthetic fram
     })
     assert.deepEqual(failure, { requested: false, error: 'Hand model unavailable', fallback: true })
   })
+  assert.deepEqual(external, [])
 })

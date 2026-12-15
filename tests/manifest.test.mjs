@@ -20,4 +20,17 @@ test('Live Photo carries an optional timestamp, fallback and separate still and 
   validate()
   validate(0.5)
   assert.throws(() => validate(-1))
+  assert.throws(() => validate(Infinity))
+  assert.throws(() => validate(NaN))
+})
+
+test('motion-video uses the normal still and requires a safe video URL', () => {
+  const validate = videoSrc => validateManifest({
+    groups: [demo.groups[0]], memories: [{ ...demo.memories[0], type: 'motion-video', videoSrc }],
+  })
+  validate('./motion.mp4')
+  validate('https://example.org/clip.mov')
+  for (const invalid of ['', undefined, 'http://example.org/movie.mov', '//example.org', 'javascript:void(0)']) {
+    assert.throws(() => validate(invalid), /Invalid Motion Video/)
+  }
 })

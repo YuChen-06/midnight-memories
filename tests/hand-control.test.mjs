@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createHandControl } from '../src/features/hand-control/HandControl.ts'
+import { lossGrace } from '../src/features/hand-control/landmarks.ts'
 
 const position = { x: .2, y: -.3 }
 const mouse = { kind: 'mouse', position, active: true, velocity: .5, timestamp: 1 }
@@ -191,7 +192,8 @@ test('a stream without live video is released, including all additional tracks',
   assert.equal(workers[0].terminations, 1)
 })
 
-test('only the newest pending bitmap survives and stale results cannot advance the queue', () => {
+test('only the newest pending bitmap survives and stale results cannot advance the queue', context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
   const released = []
   const image = id => ({ close: () => released.push(id) })
   const owner = new AbortController()
@@ -213,6 +215,9 @@ test('only the newest pending bitmap survives and stale results cannot advance t
   result(1, null)
   assert.equal(control.snapshot.source, 'hand')
   result(6, null)
+  context.mock.timers.tick(lossGrace - 6)
+  assert.equal(control.snapshot.source, 'hand')
+  context.mock.timers.tick(1)
   assert.equal(control.snapshot.source, 'mouse')
   control.submitFrame(image(8), 8)
   control.submitFrame(image(9), 9)
@@ -222,6 +227,55 @@ test('only the newest pending bitmap survives and stale results cannot advance t
   assert.deepEqual(released, [0, 2, 3, 4, 5, 7, 9])
   assert.equal(worker.terminations, 1)
   assert.equal(control.snapshot.state, 'idle')
+})
+
+test('brief loss holds the source without replaying a pinch, prolonged loss resets smoothing', context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  const { control, workers, inputs } = fixture(true)
+  control.start()
+  const [worker] = workers
+  worker.onmessage(ready)
+  function frame(timestamp, x) {
+    assert.ok(control.submitFrame({ close() {} }, timestamp))
+    const input = x === undefined ? null : { ...sample, timestamp, position: { x, y: 0 } }
+    worker.onmessage({ data: { type: 'result', timestamp, input } })
+  }
+  frame(0, 0)
+  frame(50)
+  assert.equal(inputs.length, 1)
+  assert.equal(control.snapshot.source, 'hand')
+  frame(100, .1)
+  context.mock.timers.tick(lossGrace)
+  assert.equal(control.snapshot.source, 'hand')
+  assert.ok(inputs.at(-1).position.x > 0 && inputs.at(-1).position.x < .1)
+  frame(150)
+  frame(200)
+  frame(250)
+  assert.equal(control.snapshot.source, 'mouse')
+  assert.equal(inputs.length, 2)
+  frame(300, -.8)
+  assert.equal(inputs.at(-1).position.x, -.8)
+  control.dispose()
+})
+
+test('slow jitter is filtered more strongly than a fast sweep and palm uses a fresh origin', () => {
+  function response(offset) {
+    const { control, workers, inputs } = fixture(true)
+    control.start()
+    const [worker] = workers
+    worker.onmessage(ready)
+    const send = (timestamp, x, gesture) =>
+      worker.onmessage(message({ ...sample, timestamp, position: { x, y: 0 }, gesture }))
+    send(0, 0, 'none')
+    send(50, offset, 'none')
+    send(100, -.3, 'open-palm')
+    assert.equal(inputs.at(-1).position.x, -.3)
+    control.dispose()
+    return inputs[1].position.x / offset
+  }
+  const slow = response(.002)
+  const fast = response(.7)
+  assert.ok(0 < slow && slow < .4 && fast > .6 && fast < 1)
 })
 
 test('frame transfer failure releases the bitmap and falls back to mouse', () => {

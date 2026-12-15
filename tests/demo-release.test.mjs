@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -38,6 +38,11 @@ test('the demo inventory rejects extra files, links, private imports and changed
   await build({ mode: 'demo', logLevel: 'silent', build: { outDir } })
   const files = inspectDemo(outDir)
   assert.ok(files.has('demo/50-sm.webp') && files.has('three-license.txt'))
+  const task = join(outDir, 'hand-v1/hand_landmarker.task')
+  const model = readFileSync(task)
+  writeFileSync(task, 'wrong model')
+  assert.throws(() => inspectDemo(outDir), /Unreviewed hand asset/)
+  writeFileSync(task, model)
   const extra = join(outDir, 'assets/extra-12345678.js')
   for (const value of ['private/manifest.ts', 'https://example.org/photo', 'getUserMedia(navigator.mediaDevices)']) {
     writeFileSync(extra, value)

@@ -1,9 +1,11 @@
 import {
   AdditiveBlending, CanvasTexture, CatmullRomCurve3, CircleGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial,
-  MathUtils, PlaneGeometry, SRGBColorSpace, Texture, TubeGeometry, Vector3, type PerspectiveCamera,
+  BoxGeometry, MathUtils, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Texture, TubeGeometry,
+  Vector3, type PerspectiveCamera,
 } from 'three'
 import type { Manifest, Memory, MemoryGroup } from '../../content/manifest'
 import { iconPath } from '../../content/icons.ts'
+import { attachToRibbon, type RibbonAttachment } from '../ribbon/attachment.ts'
 
 interface Thumbnail {
   material: MeshBasicMaterial
@@ -19,8 +21,22 @@ function fitPrint(print: Mesh, image: HTMLImageElement) {
 export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
   const root = new Group()
   const plane = new PlaneGeometry()
-  const paper = new MeshBasicMaterial({ color: 0xfff9e9 })
-  const gold = new MeshBasicMaterial({ color: 0xffcd6d })
+  const stock = new PlaneGeometry()
+  stock.setAttribute('color', new Float32BufferAttribute([
+    .98, .93, .83, 1, .97, .91, .85, .77, .64, .97, .9, .79,
+  ], 3))
+  const paper = new MeshBasicMaterial({ vertexColors: true })
+  const gold = new MeshBasicMaterial({ color: 0xeac076 })
+  const clip = new BoxGeometry(1, 1, 1, 1, 4, 1)
+  const metal = new MeshStandardMaterial({
+    color: 0xffd993, metalness: .48, roughness: .34, emissive: 0x61300b, flatShading: true,
+  })
+  const vertices = clip.attributes.position
+  for (let index = 0; index < vertices.count; index++) {
+    const height = vertices.getY(index)
+    vertices.setX(index, vertices.getX(index) * (1 - .33 * height))
+    if (vertices.getZ(index) > 0) vertices.setZ(index, height === 0 ? .75 : .55 - Math.abs(height))
+  }
   const glowGeometry = new CircleGeometry(1, 20)
   const glowColors = new Float32Array(glowGeometry.attributes.position.count * 3)
   glowColors.fill(1, 0, 3)
@@ -60,7 +76,7 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
 
   function photo(memory: Memory) {
     const { material, prints } = thumbnail(memory.thumbnail)
-    const frame = new Mesh(plane, paper)
+    const frame = new Mesh(stock, paper)
     frame.scale.y = 1.17
     const image = new Mesh(plane, material)
     image.scale.set(.88, .88 / 1.17, 1)
@@ -123,11 +139,12 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
     return badge
   }
 
+  const attachments: RibbonAttachment[] = []
   const markers = manifest.groups.map((group, index) => {
     const badge = marker(group)
     const ratio = index / Math.max(1, manifest.groups.length - 1)
     const fraction = .077 + .817 * ratio - .08 * Math.exp(-((ratio - .55) ** 2) / .04)
-    badge.position.copy(path.getPoint(fraction))
+    attachments.push(attachToRibbon(path, fraction, badge.position))
     root.add(badge)
     return badge
   })
@@ -137,10 +154,10 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
     const start = Math.floor(slot)
     const fraction = anchors[start] + (anchors[Math.ceil(slot)] - anchors[start]) * (slot - start)
     const hanger = new Group()
-    hanger.position.copy(path.getPoint(fraction))
+    attachments.push(attachToRibbon(path, fraction, hanger.position))
     const offset = hanger.position.clone().setY(0).normalize().multiplyScalar(.82 + .10 * Math.sin(index * 2.1))
     const frame = photo(memory)
-    const clasp = new Mesh(plane, gold)
+    const clasp = new Mesh(clip, metal)
     const claspGlow = new Mesh(glowGeometry, new MeshBasicMaterial({
       color: 0xffd27d, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending,
     }))
@@ -150,8 +167,9 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
       .setY(-length * .25), offset])
     const thread = new Mesh(new TubeGeometry(cord, 12, .007, 5), gold)
     frame.userData.anchor = hanger.position
-    clasp.scale.set(.075, .105, 1)
-    clasp.position.z = .035
+    clasp.scale.set(.078, .123, .055)
+    clasp.position.z = .023
+    clasp.rotation.y = -.22
     claspGlow.position.set(0, 0, .025)
     claspGlow.scale.setScalar(.16)
     const pendulum = new Group()
@@ -161,7 +179,7 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
     pendulum.add(frame, clasp, claspGlow)
     hanger.add(thread, pendulum)
     root.add(hanger)
-    return { hanger, frame, pendulum, clasp, claspGlow, lift: 0 }
+    return { hanger, frame, pendulum, clasp, claspGlow, lift: 0, swing: 0, velocity: 0 }
   })
   const direction = new Vector3()
   const hits = [...markers, ...ornaments.map(item => item.frame)]
@@ -175,11 +193,12 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
     delta = 0,
   ) {
     camera.getWorldDirection(direction)
+    for (const updateAttachment of attachments) updateAttachment()
     for (const badge of markers) {
       const selected = active === badge.userData.group
       badge.quaternion.copy(camera.quaternion)
       badge.scale.setScalar((selected ? .62 : hovered === badge ? .56 : .46) * (active ? 1.25 : 1))
-      badge.material.color.setScalar(selected || hovered === badge ? 2.4 : 1)
+      badge.material.color.setScalar(selected || hovered === badge ? 1.55 : 1)
       badge.material.opacity = active && !selected && hovered !== badge ? .84 : 1
     }
     ornaments.forEach((ornament, index) => {
@@ -189,15 +208,24 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
       const focus = reduced ? target : MathUtils.damp(ornament.lift, target, 12, delta)
       ornament.lift = focus
       pendulum.quaternion.copy(camera.quaternion)
-      const swing = .17 * Math.cos(2.45 * index) + .036 * Math.sin(time * .73 + index)
-      pendulum.rotateZ(swing * (1 - .72 * focus))
-      pendulum.rotateX(-.16 * focus)
+      const tilt = .17 * Math.cos(2.45 * index)
+      if (reduced) {
+        ornament.velocity = ornament.swing = 0
+      } else {
+        const step = Math.min(.08, delta)
+        const breeze = .036 * Math.sin(time * .73 + index)
+        ornament.velocity += (breeze - tilt * .65 * focus - ornament.swing) * 28 * step
+        ornament.velocity *= Math.exp(-6 * step)
+        ornament.swing += ornament.velocity * step
+      }
+      pendulum.rotateZ(tilt + ornament.swing)
+      pendulum.rotateX(reduced ? 0 : -.09 * focus)
       const depth = direction.dot(hanger.position)
       const shimmer = reduced ? 1 : .82 + .18 * Math.sin(time * 2.4 + index)
       const base = Math.max(.64, 1 - Math.max(0, depth) * .18)
       pendulum.scale.setScalar(MathUtils.lerp(base, 1.13, focus))
-      clasp.scale.set(.075 * (1 + focus * .18), .105 * (1 + focus * .18), 1)
-      claspGlow.material.opacity = focus * (.34 + .15 * shimmer)
+      clasp.scale.set(.078 * (1 + focus * .12), .123 * (1 + focus * .12), .055)
+      claspGlow.material.opacity = focus * (.24 + .12 * shimmer)
       claspGlow.scale.setScalar(.16 + focus * (.08 + .025 * shimmer))
     })
   }

@@ -17,6 +17,7 @@ Both the main experience and the GitHub Pages mirror use synthetic media and fic
 - Drag to rotate and pinch or scroll to zoom. Select a gold symbol to open an album, then select it again to return.
 - Open a print, browse with **←** and **→**, and press **Esc** to close. Select the envelope to read the letter.
 - Use **Tab** and **Enter** to open **Memories** for keyboard access or when WebGL is unavailable. Music starts only when you choose **Play**.
+- For optional hand control, choose the hand icon and **Enable Hand Control**. Point to explore, pinch to choose, or move an open palm to rotate. Camera images stay on your device.
 
 ## Credits
 

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
+import { handAssets } from '../tools/hand-assets.ts'
 
 const worker = 'christmas-tree-memory-demo'
 const hostname = 'christmas.ychub.xyz'
@@ -37,30 +38,41 @@ export function inspectDemo(root = 'dist') {
   requireCheck(lstatSync(root).isDirectory(), 'Invalid output directory')
   for (const path of readdirSync(root, { recursive: true }).sort()) {
     const file = `${root}/${path}`
-    if (path === 'assets' || path === 'demo') {
+    if (['assets', 'demo', 'hand-v1', 'hand-v1/wasm'].includes(path)) {
       requireCheck(lstatSync(file).isDirectory(), 'Invalid asset directory')
       continue
     }
     requireCheck(lstatSync(file).isFile(), 'Unexpected directory or link')
     const bytes = readFileSync(file)
     requireCheck(bytes.length, 'Empty file')
-    if (/^(demo\/\d\d(-sm)?\.webp|demo\/snowfall\.mp3|star\.svg|midnight\.webp)$/.test(path)) {
+    if (path.startsWith('hand-v1/')) {
+      requireCheck(handAssets.get(path.slice(8)) === sha(bytes), 'Unreviewed hand asset')
+    } else if (/^(demo\/\d\d(-sm)?\.webp|demo\/snowfall\.mp3|star\.svg|midnight\.webp)$/.test(path)) {
       media.update(path).update(bytes)
     } else {
-      requireCheck(/^(index\.html|_headers|robots\.txt|font-licenses\.txt|three-license\.txt|assets\/[\w-]+-[\w-]{8}\.(js|css|woff2?))$/.test(path), 'Unexpected public file')
+      requireCheck(/^(index\.html|_headers|robots\.txt|font-licenses\.txt|three-license\.txt|assets\/(?:hand\.worker|[\w-]+)-[\w-]{8}\.(js|css|woff2?))$/.test(path), 'Unexpected public file')
       if (/\.(html|css|js)$/.test(path) || path === '_headers') {
-        const text = bytes.toString()
-        requireCheck(!/dist-personal|private\/|SoftAccessGate|hand_landmarker|mediaDevices|BEGIN [A-Z ]*PRIVATE KEY|Bearer\s+[\w.-]{12}|(?:ghp_|github_pat_|AKIA)[\w-]{12}|["']?\bpin["']?\s*[:=]\s*["']?\d{6}|https?:\/\/(?!www\.w3\.org\/|gsap\.com\b|local\.invalid\b)/i.test(text), 'Private or remote reference')
+        let text = bytes.toString()
+        if (/^assets\/LivePhotoPlayer-[\w-]{8}\.js$/.test(path)) {
+          text = text.replace(/https:\/\/cdn\.apple-livephotoskit\.com\/lpk\/1\/livephotoskit\.js(?=["'`])/, '')
+        }
+        if (!/^assets\/connect-[\w-]{8}\.js$/.test(path)) {
+          requireCheck(!/getUserMedia|mediaDevices/i.test(text), 'Private or remote reference')
+        }
+        if (path !== '_headers' && !path.startsWith('assets/hand.worker-')) requireCheck(!text.includes('hand_landmarker'), 'Unexpected model reference')
+        requireCheck(!/dist-personal|private\/|SoftAccessGate|BEGIN [A-Z ]*PRIVATE KEY|Bearer\s+[\w.-]{12}|(?:ghp_|github_pat_|AKIA)[\w-]{12}|["']?\bpin["']?\s*[:=]\s*["']?\d{6}|https?:\/\/(?!www\.w3\.org\/|gsap\.com\b|local\.invalid\b)/i.test(text), 'Private or remote reference')
       }
     }
     files.set(path, sha(bytes))
   }
   requireCheck(media.digest('hex') === '5d8eb88149265010e013dbdf8aa3e8864c50bff447adcf4af2f277bc0a5a7c7e', 'Unreviewed demo media')
   const html = read(`${root}/index.html`)
+  for (const file of handAssets.keys()) requireCheck(files.has(`hand-v1/${file}`), 'Missing hand asset')
+  requireCheck(!/hand-v1\/|connect-|hand\.worker-|apple-livephotoskit/i.test(html), 'Unexpected preload')
   const entry = html.match(/src="\.\/(assets\/index-[\w-]+\.js)"/)?.[1]
   requireCheck(files.has(entry) && read(`${root}/${entry}`).includes('The Porch Light') &&
     !/noindex/i.test(html) && read(`${root}/robots.txt`) === 'User-agent: *\nAllow: /\n' &&
-    read(`${root}/_headers`).includes('camera=()'), 'Unexpected public entry')
+    read(`${root}/_headers`).includes('camera=(self), microphone=(), geolocation=()'), 'Unexpected public entry')
   return files
 }
 
@@ -101,7 +113,7 @@ async function request(path, missing = false) {
   }
   requireCheck(response.ok, 'Unhealthy public response')
   if (!path) requireCheck(cache.includes('must-revalidate') && cache.includes('max-age=0'), 'HTML cache mismatch')
-  if (path.startsWith('assets/')) requireCheck(cache.includes('immutable') && cache.includes('31536000'), 'Asset cache mismatch')
+  if (/^(assets|hand-v1)\//.test(path)) requireCheck(cache.includes('immutable') && cache.includes('31536000'), 'Asset cache mismatch')
   return Buffer.from(await response.arrayBuffer())
 }
 
@@ -122,8 +134,13 @@ export function withoutEdgeScripts(html) {
 
 async function health(files) {
   const html = withoutEdgeScripts(read('dist/index.html'))
-  await retry(async () => requireCheck(withoutEdgeScripts((await request('')).toString()) === html, 'HTML mismatch'))
+  await retry(async () => {
+    requireCheck(withoutEdgeScripts((await request('')).toString()) === html, 'HTML mismatch')
+    const response = await fetch(`https://${hostname}/`, { method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(20000) })
+    requireCheck(response.headers.get('permissions-policy')?.includes('camera=(self), microphone=()'), 'Camera policy mismatch')
+  })
   await retry(() => request('assets/unknown-demo-chunk.js', true))
+  await retry(() => request('hand-v1/missing.wasm', true))
   const remaining = [...files.keys()].filter(path => !['_headers', 'index.html'].includes(path))
   await Promise.all(Array.from({ length: 5 }, async () => {
     while (remaining.length) {

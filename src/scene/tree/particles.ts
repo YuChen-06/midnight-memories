@@ -52,7 +52,7 @@ export function createParticles(snow = false) {
     origin: { value: new Vector3() },
     pointer: { value: new Vector3() },
     pointerVelocity: { value: new Vector3() },
-    pointerRadius: { value: 2.6 },
+    pointerRadius: { value: 1.05 },
     pointerStrength: { value: 0 },
     pulse: { value: 0 },
     reveal: { value: 1 },
@@ -93,33 +93,54 @@ export function createParticles(snow = false) {
             brightness *= smoothstep(0.0, 0.22, reveal) * (1.0 - 0.89 * drift);
           }
           float force = pulse * exp(-distance(origin, pos) * 1.35);
-          float pointerDistance = distance(pointer, pos);
-          float pointerInfluence = pointerStrength *
-            (1.0 - smoothstep(pointerRadius * .38, pointerRadius, pointerDistance));
-          vec3 pointerDirection = normalize(pos - pointer + vec3(.0001));
-          float pointerSpeed = min(length(pointerVelocity), 1.5);
-          vec3 wakePosition = pointer - normalize(pointerVelocity + vec3(.0001)) * .48;
-          float wakeInfluence = pointerStrength * pointerSpeed *
-            (1.0 - smoothstep(pointerRadius * .12, pointerRadius * .58,
-              distance(wakePosition, pos)));
-          pos.xz *= 1.0 + 0.012 * sin(time + pos.y) + force * 0.14;
-          pos += pointerDirection * pointerInfluence * .11;
           pos.y += wave * 0.028 + 0.48 * force;
-          brightness += 1.8 * force + pointerInfluence * .8 + wakeInfluence * 1.6 * step(.78, traits.y);
+          brightness += 1.8 * force;
           sparkle = step(0.93, traits.y) * smoothstep(-0.15, 1.0, wave);
         #endif
         vec4 view = modelViewMatrix * vec4(pos,1.);
-        gl_Position = projectionMatrix * view;
         gl_PointSize = traits.x * scale * 14.0 / max(2.0,-view.z);
         #ifdef SNOW
           focus = smoothstep(6.0, 13.0, -view.z);
           light = color * brightness * mix(0.34, 1.0, focus);
         #else
+          float pointerInfluence = 0.;
+          float wakeInfluence = 0.;
+          if (pointerStrength > .0001) {
+            vec3 pointerView = (modelViewMatrix * vec4(pointer, 1.)).xyz;
+            float depthScale = -view.z / max(-pointerView.z, .0001);
+            float interactionRadius = clamp(pointerRadius * depthScale, .95, 1.15);
+            vec2 offset = view.xy - pointerView.xy * depthScale;
+            float pointerDistance = length(offset);
+            if (pointerDistance < interactionRadius) {
+              float depthFade = 1. - smoothstep(.6, 2.9, pointerView.z - view.z);
+              pointerInfluence = pointerStrength * depthFade *
+                (1. - smoothstep(interactionRadius * .14, interactionRadius, pointerDistance));
+              vec2 radial = offset / max(pointerDistance, .055);
+              vec2 tangent = vec2(-radial.y, radial.x);
+              vec3 velocity = mat3(modelViewMatrix) * pointerVelocity;
+              vec2 projectedVelocity = velocity.xy + pointerView.xy * velocity.z / max(-pointerView.z, .0001);
+              float speed = length(projectedVelocity);
+              float motion = smoothstep(.015, 1.2, speed);
+              float swirlInfluence = pointerInfluence * (.024 + .035 * motion);
+              float ripple = sin(pointerDistance * 15.0 - time * 4.8);
+              float rippleInfluence = pointerInfluence * smoothstep(.1, .4, pointerDistance) * ripple;
+              view.xy += radial * (.112 * pointerInfluence + .041 * rippleInfluence)
+                + tangent * swirlInfluence;
+              vec2 behind = -projectedVelocity / max(speed, .0001);
+              float along = clamp(dot(offset, behind), 0., .76);
+              float width = mix(.18, .065, along / .76);
+              float trail = 1. - smoothstep(.0, width, length(offset - along * behind));
+              wakeInfluence = pointerStrength * depthFade * motion * trail *
+                (1. - smoothstep(.2, .76, along)) * step(.72, traits.y);
+              brightness += .22 * pointerInfluence + .14 * rippleInfluence + 1.15 * wakeInfluence;
+            }
+          }
           float depth = smoothstep(-1.3, 1.05, view.z - modelViewMatrix[3].z);
           light = color * brightness * mix(vec3(.21, .24, .32), vec3(1.2), depth);
           light += vec3(1.4, .78, .24) * sparkle * smoothstep(.65, 1.1, pointerInfluence);
-          gl_PointSize *= 1.0 + sparkle * 1.55 + pointerInfluence * .42 + wakeInfluence * .28;
+          gl_PointSize *= 1.0 + sparkle * 1.55 + pointerInfluence * .24 + wakeInfluence * .22;
         #endif
+        gl_Position = projectionMatrix * view;
       }`,
     fragmentShader: `
       varying vec3 light;

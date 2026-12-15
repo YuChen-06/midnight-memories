@@ -12,17 +12,24 @@ import { settings } from '../config/scene'
 import type { Manifest, Memory, MemoryGroup } from '../content/manifest'
 import { createParticles } from '../scene/tree/particles'
 import { createStar } from '../scene/tree/star'
-import { createRibbon } from '../scene/ribbon/ribbon'
+import { createRibbon, type RibbonQuality } from '../scene/ribbon/ribbon'
 import { createOrnaments } from '../scene/ornaments/ornaments'
 import { createLetterOrnament } from '../scene/ornaments/LetterOrnament'
 import { createCollection } from '../scene/gallery/collection'
+
+type Point = Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType' | 'buttons' | 'timeStamp'>
+
+export type SceneAction =
+  | { type: 'hover' | 'select', point: Point }
+  | { type: 'rotate', angle: number }
+  | { type: 'leave' }
 
 interface Events {
   settled: () => void
   group: (group: MemoryGroup) => void
   memory: (memory: Memory) => void
   letter?: () => void
-  hover: (title?: string, event?: PointerEvent) => void
+  hover: (title?: string, event?: Point) => void
   lost: (lost: boolean) => void
   collectionBottom: () => number
 }
@@ -109,14 +116,15 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   let last = 0
   let time = 0
   let dirty = true
+  let quality: RibbonQuality = 'high'
 
-  function setRay(event: PointerEvent) {
+  function setRay(event: Point) {
     const rect = canvas.getBoundingClientRect()
     pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2)
     ray.setFromCamera(pointer, camera)
   }
 
-  function pick(event: PointerEvent) {
+  function pick(event: Point) {
     if (modal || lost) return
     setRay(event)
     intersections.length = 0
@@ -161,7 +169,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     hover()
   }
 
-  function trackPointer(event: PointerEvent, hit?: Mesh) {
+  function trackPointer(event: Point, hit?: Mesh) {
     if (modal || lost || reduced) return
     if (event.buttons) setRay(event)
     camera.getWorldDirection(pointerNormal)
@@ -171,8 +179,11 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     if (pointerInside) {
       const sampleTime = event.timeStamp || performance.now()
       const elapsed = Math.max(16, sampleTime - pointerSampleTime)
-      if (hit?.userData.anchor) pointerTarget.copy(hit.userData.anchor)
-      else if (hit?.userData.group) pointerTarget.copy(hit.position)
+      if (hit) {
+        hit.getWorldPosition(projected)
+        pointerPlane.setFromNormalAndCoplanarPoint(pointerNormal, projected)
+        ray.ray.intersectPlane(pointerPlane, pointerTarget)
+      }
       if (!pointerSampleTime) pointerPosition.copy(pointerTarget)
       pointerVelocityTarget.copy(pointerTarget).sub(previousTarget).multiplyScalar(pointerSampleTime ? 80 / elapsed : 0)
       if (pointerVelocityTarget.length() > 1.5) pointerVelocityTarget.setLength(1.5)
@@ -181,7 +192,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     syncPointerStrength()
   }
 
-  function hover(object?: Mesh, event?: PointerEvent) {
+  function hover(object?: Mesh, event?: Point) {
     if (object !== hovered) {
       hovered = object
       canvas.style.cursor = object ? 'pointer' : ''
@@ -213,23 +224,20 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     }
   }, options)
   canvas.addEventListener('pointermove', event => {
-    const hit = event.buttons ? undefined : pick(event)
-    trackPointer(event, hit)
-    if (event.buttons) {
-      if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > (event.pointerType === 'touch' ? 9 : 5)) {
-        pointerId = undefined
-        if (hovered) hover()
-      }
-      return
+    if (!event.buttons) return action({ type: 'hover', point: event })
+    trackPointer(event)
+    if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > (event.pointerType === 'touch' ? 9 : 5)) {
+      pointerId = undefined
+      if (hovered) hover()
     }
-    hover(hit, event)
   }, options)
-  canvas.addEventListener('pointerleave', () => {
+  function leave() {
     pointerInside = false
     pointerSampleTime = 0
     syncPointerStrength()
     hover()
-  }, options)
+  }
+  canvas.addEventListener('pointerleave', leave, options)
   canvas.addEventListener('pointercancel', resetPointer, options)
   canvas.addEventListener('lostpointercapture', resetPointer, options)
   canvas.addEventListener('touchend', event => {
@@ -241,11 +249,30 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     if (!tapped) return
     pointerId = undefined
     if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > (event.pointerType === 'touch' ? 9 : 5)) return
-    const hit = pick(event)
+    action({ type: 'select', point: event })
+  }, options)
+
+  function action(input: SceneAction) {
+    if (input.type === 'leave') return leave()
+    if (lost || modal || canvas.closest('[inert]')) return
+    if (interacting && (input.type === 'rotate' || input.point.pointerType === 'hand')) return
+    if (input.type === 'rotate') {
+      if (controls.enabled) {
+        idle()
+        controls.autoRotate = false
+        controls.rotateLeft(input.angle)
+      }
+      return
+    }
+    const hit = pick(input.point)
+    if (input.type === 'hover') {
+      trackPointer(input.point, hit)
+      return hover(hit, input.point)
+    }
     if (hit?.userData.group) events.group(hit.userData.group)
     if (hit?.userData.memory) events.memory(hit.userData.memory)
     if (hit && hit === letter?.hit) events.letter?.()
-  }, options)
+  }
 
   function lockCamera() {
     if (!controls.enabled) return
@@ -285,6 +312,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     if (!width || !height || lost) return
     dirty = true
     const compact = Math.min(width, height) <= 540
+    quality = compact ? 'low' : Math.min(width, height) <= 800 ? 'medium' : 'high'
     const ratio = Math.min(window.devicePixelRatio, compact ? 1.35 : settings.pixelRatio)
     camera.aspect = width / height
     camera.fov = Math.max(36, 2 * Math.atan(.31 / camera.aspect) * 180 / Math.PI)
@@ -318,12 +346,12 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     pointerStrength.value = pointerStrengthValue
     pointerVelocity.value.copy(pointerVelocityValue)
     tree.material.uniforms.time.value = snow.material.uniforms.time.value = time
-    ribbon.mesh.material.uniforms.time.value = time
+    ribbon.update(paused || modal ? 0 : delta, time, reduced ? 'static' : quality)
     ribbon.mesh.material.uniforms.pointer.value.copy(pointerPosition)
     ribbon.mesh.material.uniforms.pointerStrength.value = pointerStrengthValue
     star.quaternion.copy(camera.quaternion)
     const { group: mounted, decoration } = collection
-    ornaments.update(camera, time, hovered, mounted, reduced, delta)
+    ornaments.update(camera, time, hovered, mounted, reduced, modal ? 0 : delta)
     letter?.update(camera, time, hovered === letter.hit, intro.ornaments * decoration.amount)
     if (decoration.amount > 0) {
       for (let index = 0; index < hangers.length; index++) {
@@ -370,6 +398,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   resize()
   syncLoop()
   return {
+    action,
     showGroup,
     fitCollection,
     intro,
@@ -450,6 +479,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       listeners.abort()
       controls.dispose()
       collection.dispose()
+      ribbon.dispose()
       ornaments.dispose()
       scene.traverse(object => {
         if (object instanceof InstancedMesh) object.dispose()

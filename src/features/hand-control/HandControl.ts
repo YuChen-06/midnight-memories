@@ -1,8 +1,8 @@
 import type {
   ControlInput, HandControlOptions, HandControlSnapshot, HandControlWorkerPort, HandFrame, HandInput, MouseInput, NormalizedPoint,
 } from './contract'
-import { capture, createFrameQueue } from './frames.ts'
-import { minConfidence, trackingGap } from './landmarks.ts'
+import { capture, createFrameQueue, startHandWorker } from './frames.ts'
+import { lossGrace, minConfidence, trackingGap } from './landmarks.ts'
 
 function validPoint(point: NormalizedPoint) {
   return Number.isFinite(point?.x) && Math.abs(point.x) <= 1 &&
@@ -62,11 +62,24 @@ export function createHandControl(options: HandControlOptions = {}) {
     }
     let lastTime = -Infinity
     let position: NormalizedPoint | undefined
+    let palm = false
     let expiry: ReturnType<typeof setTimeout>
+    let missing = false
     function lost() {
       clearTimeout(expiry)
+      missing = false
       position = undefined
       if (!signal.aborted && snapshot.source === 'hand') update({ state: 'active', source: 'mouse' })
+    }
+
+    function missedFrame(timestamp: number) {
+      if (!position) return
+      const remaining = lossGrace - (timestamp - lastTime)
+      if (remaining <= 0) return lost()
+      if (missing) return
+      missing = true
+      clearTimeout(expiry)
+      expiry = setTimeout(lost, remaining)
     }
 
     function receive(input: unknown) {
@@ -75,11 +88,19 @@ export function createHandControl(options: HandControlOptions = {}) {
       const elapsed = timestamp - lastTime
       lastTime = timestamp
       if (confidence < minConfidence) return lost()
-      const blend = 1 - Math.exp(-elapsed / 60)
-      position = !position || snapshot.source !== 'hand' || elapsed > trackingGap ? { ...input.position } : {
-        x: position.x + (input.position.x - position.x) * blend,
-        y: position.y + (input.position.y - position.y) * blend,
+      const nextPalm = gesture === 'open-palm'
+      if (!position || snapshot.source !== 'hand' || elapsed > (missing ? lossGrace : trackingGap) || palm !== nextPalm) {
+        position = { ...input.position }
+      } else {
+        const dx = input.position.x - position.x
+        const dy = input.position.y - position.y
+        const speed = Math.min(1, Math.hypot(dx, dy) * 500 / elapsed)
+        const blend = 1 - Math.exp(-elapsed / (120 - speed * 75))
+        position.x += dx * blend
+        position.y += dy * blend
       }
+      palm = nextPalm
+      missing = false
       clearTimeout(expiry)
       expiry = setTimeout(lost, trackingGap)
       emit({ kind: 'hand', position: { ...position }, timestamp, confidence, gesture })
@@ -90,7 +111,7 @@ export function createHandControl(options: HandControlOptions = {}) {
       worker = options.createWorker(signal)
       if (signal.aborted) return worker.terminate()
       const queue = createFrameQueue(worker, signal, fail)
-      const startup = setTimeout(() => fail('Hand tracking startup timed out'), 15000)
+      const startup = setTimeout(() => fail('Hand tracking startup timed out'), options.getUserMedia ? 90000 : 15000)
       let ready = false
       signal.addEventListener('abort', () => {
         clearTimeout(startup)
@@ -105,6 +126,7 @@ export function createHandControl(options: HandControlOptions = {}) {
         if (data?.type === 'error') return fail(typeof data.message === 'string' ? data.message : '')
         if (data?.type === 'ready' && !ready) {
           ready = true
+          clearTimeout(startup)
           if (options.getUserMedia) {
             try {
               const stream = await options.getUserMedia({ video: true, audio: false })
@@ -114,18 +136,17 @@ export function createHandControl(options: HandControlOptions = {}) {
             }
           }
           if (signal.aborted) return
-          clearTimeout(startup)
           frames = queue
           update({ state: 'active', source: 'mouse' })
         } else if (snapshot.state === 'active' && data?.type === 'hand-input') {
           receive(data.input)
         } else if (snapshot.state === 'active' && data?.type === 'result' && queue.complete(data.timestamp)) {
-          if (data.input === null) return lost()
+          if (data.input === null) return missedFrame(data.timestamp)
           if (!validHand(data.input) || data.input.timestamp !== data.timestamp) return fail('Invalid hand result')
           receive(data.input)
         }
       }
-      worker.postMessage({ type: 'start' })
+      startHandWorker(worker)
     } catch (cause) {
       fail(cause instanceof Error ? cause.message : 'Hand tracking unavailable')
     }

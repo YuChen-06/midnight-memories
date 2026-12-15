@@ -1,5 +1,6 @@
 import { gsap } from 'gsap'
 import type { LetterContent } from '../../content/experience'
+import { controlLetter } from './playback.ts'
 import './letter.css'
 
 export function showLetter(
@@ -9,6 +10,7 @@ export function showLetter(
   finish: () => void,
   focusCamera?: (progress: number) => void,
 ) {
+  if (signal.aborted) return
   const dialog = document.querySelector<HTMLDialogElement>('#letter')!
   const paper = dialog.querySelector<HTMLElement>('.letter-paper')!
   const skip = dialog.querySelector<HTMLButtonElement>('#skip-letter')!
@@ -29,7 +31,14 @@ export function showLetter(
   stage.innerHTML = `
     <div class="letter-envelope" aria-hidden="true"></div>
     <div class="letter-flap" aria-hidden="true">
-      <span><svg viewBox="0 0 40 40"><path d="M20 1L24 16 39 20 24 24 20 39 16 24 1 20 16 16Z"/></svg></span>
+      <div class="letter-lining"></div>
+      <span class="letter-seal">
+        <svg viewBox="0 0 48 48">
+          <path d="M24 4L27 20 42 24 27 28 24 44 21 28 6 24 21 20Z"/>
+          <path d="M14 14L24 20 34 14 28 24 34 34 24 28 14 34 20 24Z" opacity=".6"/>
+          <circle cx="24" cy="24" r="2.25" fill="#a36137"/>
+        </svg>
+      </span>
     </div>
     <div class="letter-sheet">
       <div class="letter-folds" aria-hidden="true"><div></div><div></div><div></div></div>
@@ -72,27 +81,10 @@ export function showLetter(
   const camera = { progress: 0 }
   const update = () => focusCamera?.(camera.progress)
   const context = gsap.context(() => {}, dialog)
-  let timeline: gsap.core.Timeline
-  let closing = false
 
   function hideSkip() {
     if (document.activeElement === skip) close.focus({ preventScroll: true })
     skip.hidden = true
-  }
-
-  function dismiss() {
-    if (closing) return
-    closing = true
-    if (motion.matches || !timeline.time()) return finish()
-    timeline.kill()
-    hideSkip()
-    dialog.dataset.letterState = 'closing'
-    context.add(() => {
-      timeline = gsap.timeline({ onComplete: finish })
-        .to(stage, { y: 22, scale: .94, opacity: 0, duration: .33, ease: 'power2.in' }, 0)
-        .to(dialog, { opacity: 0, duration: .46, ease: 'sine.inOut' }, 0)
-        .to(camera, { progress: 0, duration: .52, ease: 'power2.inOut', onUpdate: update }, 0)
-    })
   }
 
   signal.addEventListener('abort', () => {
@@ -105,24 +97,12 @@ export function showLetter(
     dialog.dataset.letterState = 'closed'
     skip.hidden = true
   }, { once: true })
-  dialog.addEventListener('cancel', event => {
-    event.preventDefault()
-    dismiss()
-  }, { signal })
-  dialog.addEventListener('click', event => {
-    if (event.target === dialog || close.contains(event.target as Node)) dismiss()
-  }, { signal })
-  skip.addEventListener('click', () => timeline.progress(1), { signal })
-  motion.addEventListener('change', () => {
-    if (motion.matches) timeline.progress(1)
-  }, { signal })
-
   skip.hidden = motion.matches
   dialog.dataset.letterState = 'opening'
   dialog.showModal()
   close.focus({ preventScroll: true })
   context.add(() => {
-    timeline = gsap.timeline({
+    const timeline = gsap.timeline({
       paused: true,
       defaults: { ease: 'power2.inOut' },
       onComplete() {
@@ -131,26 +111,41 @@ export function showLetter(
         dialog.dataset.letterState = 'open'
       },
     })
-      .from(dialog, { opacity: 0, duration: .65 }, .18)
-      .to(camera, { progress: motion.matches ? 0 : 1, duration: .8, onUpdate: update }, 0)
-      .from(stage, { scale: .29, rotation: -6, yPercent: 3, opacity: 0, duration: .56 }, .38)
-      .to('.letter-flap span', { scale: 1.16, rotation: 14, y: -8, opacity: 0, duration: .29 }, .99)
-      .to('.letter-flap', { rotationX: 175, duration: .66 }, 1.12)
-      .set('.letter-flap', { zIndex: 0 }, 1.45)
-      .fromTo('.letter-sheet', { scale: .64, autoAlpha: 0 }, { autoAlpha: 1, duration: .14 }, 1.24)
-      .to('.letter-sheet', { scale: .72, yPercent: -19, duration: .61 }, 1.52)
+      .from(dialog, { opacity: 0, duration: .55 }, .08)
+      .to(camera, { progress: motion.matches ? 0 : 1, duration: .78, onUpdate: update }, 0)
+      .from(stage, { scale: .31, rotation: -5, yPercent: 5, opacity: 0, duration: .63, ease: 'power2.out' }, .24)
+      .to('.letter-seal', { scale: .96, y: 1, duration: .12 }, .88)
+      .to('.letter-seal', { scale: 1.1, rotation: -9, y: -10, opacity: 0, duration: .28 }, 1)
+      .to('.letter-flap', { rotationX: 172, duration: .7, ease: 'sine.inOut' }, 1.12)
+      .set('.letter-flap', { zIndex: 0 }, 1.48)
+      .set('.letter-lining', { visibility: 'visible' }, 1.48)
+      .fromTo('.letter-sheet', { scale: .62, autoAlpha: 0 }, { autoAlpha: 1, duration: .16 }, 1.38)
+      .to('.letter-sheet', { scale: .71, yPercent: -18, rotation: -1.5, duration: .64 }, 1.53)
       .to('.letter-envelope, .letter-flap, .letter-pocket', {
-        yPercent: 115, rotation: 4, autoAlpha: 0, duration: .69,
-      }, 1.69)
-      .to('.letter-sheet', { scale: 1, yPercent: 0, duration: .8 }, 2.13)
-      .from('.letter-folds :first-child', { rotationX: -180, duration: .69 }, 2.12)
-      .from('.letter-folds :last-child', { rotationX: 180, duration: .69 }, 2.29)
-      .from(paper, { opacity: 0, duration: .27 }, 2.86)
-      .set('.letter-folds', { visibility: 'hidden' }, 3.14)
+        yPercent: 92, autoAlpha: 0, duration: .66,
+      }, 1.76)
+      .to('.letter-sheet', { scale: 1, yPercent: 0, rotation: 0, duration: .83 }, 2.17)
+      .fromTo('.letter-folds', { maxWidth: '96dvh', maxHeight: '175vw' }, {
+        maxWidth: '200dvh', maxHeight: '350vw', duration: .66,
+      }, 2.25)
+      .from('.letter-folds :first-child', { rotationX: -180, duration: .72, ease: 'sine.inOut' }, 2.09)
+      .from('.letter-folds :last-child', { rotationX: 180, duration: .67, ease: 'sine.inOut' }, 2.28)
+      .from(paper, { opacity: 0, duration: .24 }, 2.91)
+      .to('.letter-folds', { autoAlpha: 0, duration: .19 }, 3.04)
       .from([...paper.children].filter(child => !child.hasAttribute('hidden')), {
-        opacity: 0, y: 6, duration: .42, stagger: .1, ease: 'power2.out',
-      }, 2.96)
-    if (motion.matches) timeline.progress(1)
-    else timeline.play()
+        opacity: 0, y: 5, duration: .4, stagger: .065, ease: 'power2.out',
+      }, 3.02)
+    const { dismiss, reveal } = controlLetter(timeline, motion, signal, finish, () => {
+      hideSkip()
+      dialog.dataset.letterState = 'closing'
+    })
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault()
+      dismiss()
+    }, { signal })
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog || close.contains(event.target as Node)) dismiss()
+    }, { signal })
+    skip.addEventListener('click', reveal, { signal })
   })
 }

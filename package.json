@@ -9,6 +9,7 @@
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node --test tests/browser.mjs",
     "test:mobile": "npm run build:demo && node --test tests/mobile-layout.mjs",
+    "test:interaction": "node --test --test-concurrency=1 tests/hand-ui.mjs tests/music-widget.mjs tests/live-photo-browser.mjs",
     "build": "npm run check && vite build",
     "build:demo": "vite build --mode demo",
     "build:pages": "vite build --mode pages",
@@ -26,6 +27,7 @@
   "dependencies": {
     "@fontsource/cormorant-garamond": "5.3.1",
     "@fontsource/dm-sans": "5.3.1",
+    "@mediapipe/tasks-vision": "1.4.0",
     "gsap": "3.15.1",
     "three": "0.187.0"
   },

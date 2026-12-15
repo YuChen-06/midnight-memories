@@ -5,6 +5,7 @@ import { iconPath } from '../content/icons'
 import { createScene, type PhotoFocus } from './SceneManager'
 import { Navigation } from './Navigation'
 import { playIntro } from './Intro'
+import { mountHandControl } from '../features/hand-control/toggle'
 
 function element<Type extends HTMLElement = HTMLElement>(selector: string) {
   return document.querySelector<Type>(selector)!
@@ -71,6 +72,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     collectionBottom: () => toolbar.getBoundingClientRect().top,
   })
   const finishIntro = playIntro(scene, motion.matches)
+  const disposeHands = scene && !experience.privateBuild ? mountHandControl(scene.action) : undefined
   const toolbarObserver = new ResizeObserver(() => scene?.fitCollection())
   toolbarObserver.observe(toolbar)
   invitation.hidden = !experience.letter.enabled
@@ -299,7 +301,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
       image.style.removeProperty('opacity')
       image.removeAttribute('src')
     }, { once: true })
-    if (memory.type === 'live-photo') {
+    if (memory.type !== 'image') {
       import('../features/live-photo/LivePhotoPlayer').then(({ mountLivePhoto }) => {
         if (!signal.aborted) signal.addEventListener('abort', mountLivePhoto(element('#live'), memory), { once: true })
       }).catch(() => {
@@ -379,6 +381,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   return () => {
     media?.abort()
     letterSession?.abort()
+    disposeHands?.()
     invitation.onclick = null
     invitation.hidden = true
     finishIntro?.()

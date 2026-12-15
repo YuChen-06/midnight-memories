@@ -1,34 +1,41 @@
 import {
-  AdditiveBlending, BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Group,
+  AdditiveBlending, BufferGeometry, CanvasTexture, Float32BufferAttribute, Group,
   Mesh, MeshStandardMaterial, Sprite, SpriteMaterial, SRGBColorSpace,
 } from 'three'
-import { settings } from '../../config/scene'
+import { settings } from '../../config/scene.ts'
 
 export function createStar() {
   const group = new Group()
   group.position.y = settings.height / 2 + .32
-  const vertices = [0, 0, .15]
+  const vertices = [0, 0, .124, 0, 0, -.124]
   const faces: number[] = []
-  for (let index = 0; index < 10; index++) {
-    const angle = index * Math.PI / 5
-    const radius = index % 2 ? .158 : .378
-    vertices.push(-Math.sin(angle) * radius, Math.cos(angle) * radius, 0)
-    faces.push(0, index + 1, (index + 1) % 10 + 1)
+  for (const [ring, depth] of [.024, .009, -.009, -.024].entries()) {
+    for (let index = 0; index < 10; index++) {
+      const angle = index * Math.PI / 5
+      const radius = (index % 2 ? .146 : .326) * (ring === 0 || ring === 3 ? .9 : 1)
+      vertices.push(-Math.sin(angle) * radius, Math.cos(angle) * radius, depth)
+      const current = 2 + ring * 10 + index
+      const next = 2 + ring * 10 + (index + 1) % 10
+      if (ring === 0) faces.push(0, current, next)
+      if (ring === 3) faces.push(1, next, current)
+      else faces.push(current, current + 10, next, current + 10, next + 10, next)
+    }
   }
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3))
   geometry.setIndex(faces)
   const star = new Mesh(geometry, new MeshStandardMaterial({
-    color: 0xffd887, emissive: new Color(0xffaa38), emissiveIntensity: .52, flatShading: true,
+    color: 0xffdc90, emissive: 0xffab46, emissiveIntensity: .32,
+    metalness: .5, roughness: .36, flatShading: true,
   }))
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 512
   const context = canvas.getContext('2d')!
   context.translate(256, 256)
   const glow = context.createRadialGradient(0, 0, 0, 0, 0, 256)
-  glow.addColorStop(0, '#fff5c9b0')
-  glow.addColorStop(.09, '#ffdb8059')
-  glow.addColorStop(.26, '#ffb95427')
+  glow.addColorStop(0, '#fff5c978')
+  glow.addColorStop(.09, '#ffdb8044')
+  glow.addColorStop(.26, '#ffb95422')
   glow.addColorStop(.55, '#e696370c')
   glow.addColorStop(1, '#00000000')
   context.fillStyle = glow
@@ -48,8 +55,8 @@ export function createStar() {
   const map = new CanvasTexture(canvas)
   map.colorSpace = SRGBColorSpace
   const halo = new Sprite(new SpriteMaterial({ map, blending: AdditiveBlending, depthWrite: false }))
-  halo.position.z = .16
-  halo.scale.setScalar(2.9)
+  halo.position.z = -.13
+  halo.scale.setScalar(2.45)
   group.add(star, halo)
   return group
 }
