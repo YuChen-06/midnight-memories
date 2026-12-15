@@ -39,7 +39,7 @@ The local milestone covers the particle tree, star, ribbon, ornaments, grouped b
 - Share runtime startup and a single development command. Verify the same synthetic artifact at both hosting paths and isolate gated builds.
 - Refresh both READMEs, screenshots, motion preview and pinned study notes.
 
-## M3.2 — Real personal content · complete
+## M3.2 — Personal content workflow · complete
 
 - M3.2.1 adds local media preparation, content-hashed image variants, Manifest drafts and media validation.
 - M3.2.2 keeps authoring file-based through the ignored Manifest and experience configuration, with a local check command.
@@ -54,10 +54,14 @@ The local milestone covers the particle tree, star, ribbon, ornaments, grouped b
 - Refined photo-to-ribbon attachment with explicit cords, clasps, depth separation and reduced-motion handling without adding a second renderer.
 - Kept the compact Memories index and non-interruptible entrance. Browser coverage validates reduced motion, keyboard parity and WebGL fallback.
 
+## M3.4 — Real personal content · awaiting inputs
+
+Import the chosen photographs, edit notes and invitation details, and review music rights and motion metadata. Check the actual media origins, CORS, TLS and both hostnames before publishing the frozen Personal artifact.
+
 ## M4 — Mobile and Live Photo compatibility
 
 Test real touch devices, small screens, Safari, high-DPI GPUs and supported MOV codecs. Evaluate Apple LivePhotosKit JS and still-frame synchronization. Keep the static fallback.
 
 ## M5 — Optional advanced interaction · research
 
-Evaluate opt-in hand control with explicit camera permission, local processing, a worker-isolated detector and keyboard/mouse parity. Keep camera access disabled in current releases. Do not make hand control part of the primary visit. Review model delivery and licensing before implementation.
+The isolated Worker test exercises MediaPipe with synthetic frames. Before exposing controls, validate real gestures, permission denial, track cleanup, modal suspension, model licensing and keyboard/mouse parity. Camera access remains disabled.

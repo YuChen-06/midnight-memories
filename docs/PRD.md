@@ -49,10 +49,10 @@ The public demo uses five collections, 50 synthetic memories and ten featured or
 ## M3.3 interaction and art direction
 
 - Selecting a settled photo begins from that card's projected screen rectangle. The viewer image grows from the card position, preserves its initial rotation during entry, and settles into the existing editorial layout.
-- The viewer dims and blurs the tree during entry. The photo appears before the date, title and note. Previous and next replace the image with a short directional transition. Closing reverses toward the currently selected tree card and restores the collection context.
+- The viewer dims and blurs the tree during entry. The photo appears before the date, title and note. Previous and next replace the image with a short directional transition. Closing returns to the current card when mounted, or fades back to the saved page for off-page stories.
 - Pointer movement uses the existing raycaster and renderer. A GPU pointer field adds restrained particle brightness, size and displacement, a short velocity wake and a local ribbon highlight. Hovering a card also lifts its frame, cord and clasp.
 - Pointer feedback stops under reduced motion, modal state, WebGL loss and scene disposal. The effect must not loop through the 10,000 particle positions on the main thread.
-- The hand-control boundary remains a disabled-by-default POC. It may start only after an explicit action, must stop its worker and media tracks, and must fall back to mouse and keyboard on missing adapters, denied permission or worker failure.
+- Keep the synthetic Hand Landmarker experiment separate from the app. Any future camera control requires explicit consent, track and Worker cleanup, and mouse and keyboard fallback on denial or failure.
 
 ## Boundaries
 

@@ -1,6 +1,6 @@
 # Christmas Tree Memory
 
-**圣诞树 Memory · A Little Christmas World**
+**A Little Christmas World** · 一棵可以探索回忆的 3D 圣诞树
 
 [English](README.md) · [在 GitHub Pages 体验合成 Demo](https://yuchen-06.github.io/midnight-memories/) · [GitHub 仓库](https://github.com/YuChen-06/midnight-memories)
 
@@ -20,7 +20,7 @@ Christmas Tree Memory 是一个可以亲手探索的冬日世界。转动午夜�
 
 - 10,000 个带种子的粒子构成圣诞树，包含星星、雪、午夜湖景和环境灯光。
 - 金色缎带承载照片挂饰和五个可发现的记忆标记。
-- 照片可以从树上连续转场到阅读器，并提供鼠标粒子场和挂饰悬停反馈。
+- 鼠标划过枝叶时会留下短暂的星光。悬停在照片上，金色夹子和上方的缎带会一起亮起。
 - 紧凑的 Memories 索引支持键盘操作和 WebGL fallback。
 - 开场动画会忽略误触，并遵守系统的减少动态效果设置。
 - 邀请信包含悬挂信封、火漆印章和分阶段纸张展开。
@@ -31,7 +31,7 @@ Christmas Tree Memory 是一个可以亲手探索的冬日世界。转动午夜�
 | --- | --- |
 | 探索圣诞树 | 拖动旋转，滚轮缩放。暂停按钮可以停止自动旋转。 |
 | 展开回忆 | 悬停金色标记查看名称。点击展开记忆，点击其他标记直接切组，再点当前标记返回树景。 |
-| 阅读记忆 | 点击已经停稳的照片。照片会从树上转场进入阅读器。使用 ← 和 → 键或前后按钮浏览当前分组。Escape 逐层关闭。 |
+| 阅读记忆 | 点击树上的挂照或分组中已停稳的卡片。照片先放大，手记随后浮现。用 ← 和 → 浏览精选照片或当前分组。按 Escape 返回原视角。 |
 | 打开 Memories | 用 Tab 选中 **Memories**，按 Enter 打开索引，再用键盘移动。 |
 | 阅读邀请信 | 点击树上的信封，或从 Memories 选择 **Open invitation**。可以跳过展开动画，也可以随时关信。 |
 | 听音乐 | 展开音乐控件并点击 Play。可以拖动进度条、调节音量、静音、循环播放或收起播放器。 |
@@ -87,7 +87,7 @@ npm run test:browser
 | `npm run build:sample` | 合成 Soft PIN 样例 | `dist-sample/` |
 | `npm run build:personal` | 被忽略的本地 Personal 内容 | `dist-personal/` |
 
-GitHub Pages 是唯一的公开部署平台。GitHub Actions 将 `build:pages` 生成的合成 Demo 发布到 `/midnight-memories/`。公开构建读取 `src/content/demo.ts` 和 `src/content/experience.ts`。`public/` 只能存放合成内容，因为 Vite 会复制其中的所有文件，包括清单未引用的文件。
+GitHub Pages 托管公开演示。GitHub Actions 将 `build:pages` 生成的合成 Demo 发布到 `/midnight-memories/`。公开构建读取 `src/content/demo.ts` 和 `src/content/experience.ts`。`public/` 只能存放合成内容，因为 Vite 会复制其中的所有文件，包括清单未引用的文件。
 
 ## Personal 内容
 
@@ -164,6 +164,7 @@ Soft PIN 让清单和场景在解锁后才加载。访问者仍可检查前端�
 | Timo8848、moleculemmeng020425 | 螺旋照片布局、粒子和辉光 |
 | particle-cinema | 场景组织与粒子响应 |
 | Canvas UI、React Bits | 渐显、缎带轮廓和卡片反馈 |
+| KD-Long、Wlarskog | 指针投影和实验性输入处理 |
 | Envelope-reveal、3D-Love-Letter | 火漆、纸张层次和展开时序 |
 | Cormorant Garamond、DM Sans、Caveat | 本地字体，均采用 SIL OFL 1.1 |
 
@@ -175,9 +176,10 @@ Soft PIN 让清单和场景在解锁后才加载。访问者仍可检查前端�
 - M2 和 M2.1 已完成，包含公开发布检查和隔离部署预案。
 - M3 和 M3.1 已完成，包含邀请信、音乐、Soft PIN、Personal 构建和沉浸式视觉。
 - M3.2 已完成，包含本地媒体导入、基于文件的内容创作和生产部署检查。
-- M3.3 聚焦照片从树上取下的连续转场、鼠标粒子反馈和挂饰艺术指导。
+- M3.3 已完成照片连续转场、鼠标与灯光互动，以及邀请信的排版优化。
+- M3.4 等待真实照片、手记、邀请信正文、授权音乐和经验证的部署目标。
 - M4 负责移动端验证和 Apple Live Photo 兼容性。
-- M5 保留为可选的手势控制研究，必须明确请求摄像头权限，并保持鼠标和键盘可用。
+- M5 在独立的 [Worker 实验](docs/ARCHITECTURE.md#hand-control-boundary)中使用合成帧。当前应用不会申请摄像头权限。
 
 请阅读[产品需求](docs/PRD.md)、[架构说明](docs/ARCHITECTURE.md)、[参考记录](docs/REFERENCES.md)、[路线图](docs/ROADMAP.md)和[部署指南](deploy/README.md)。
 

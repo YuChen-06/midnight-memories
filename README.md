@@ -1,6 +1,6 @@
 # Christmas Tree Memory
 
-**圣诞树 Memory · A Little Christmas World**
+**A Little Christmas World** · An interactive 3D Christmas memory experience
 
 [中文说明](README.zh-CN.md) · [Explore the synthetic Demo on GitHub Pages](https://yuchen-06.github.io/midnight-memories/) · [GitHub repository](https://github.com/YuChen-06/midnight-memories)
 
@@ -20,7 +20,7 @@ The public edition uses fictional content only. Personal photographs, notes, mus
 
 - A seeded 10,000-particle Christmas tree with a star, snowfall, lake and ambient lights.
 - A satin golden ribbon carrying photo ornaments and five discoverable memory markers.
-- A tree-to-viewer photo focus transition with pointer-field and ornament hover feedback.
+- Move the pointer through the branches to stir a short trail of light. Hover a print to light its clasp and the ribbon above it.
 - A compact Memories index for keyboard access and WebGL fallback.
 - A cinematic entrance that ignores accidental input and honors reduced motion.
 - An invite letter with a hanging envelope, wax seal and staged paper reveal.
@@ -31,7 +31,7 @@ The public edition uses fictional content only. Personal photographs, notes, mus
 | --- | --- |
 | Explore | Drag to orbit and scroll to zoom. The pause control stops idle motion. |
 | Open a collection | Hover a gold marker for its name. Select it to unfold the memories. Select another marker to switch or select the active marker again to return to the tree. |
-| Read a memory | Select a settled photo. It grows from the tree into the viewer. Use ← and → or the previous and next controls to browse the collection. Escape closes one layer. |
+| Read a memory | Select a hanging print or a settled card. The print expands before the note appears. Use ← and → to browse featured prints or the open collection. Escape returns to the same view. |
 | Open Memories | Tab to **Memories**, press Enter and move through the index with the keyboard. |
 | Read the invitation | Select the hanging envelope or choose **Open invitation** from Memories. Skip the unfolding or close the letter at any time. |
 | Listen | Open the music control and choose Play. Seek, adjust volume, mute, repeat or collapse the player. |
@@ -87,7 +87,7 @@ The Nginx integration test is enabled by setting `NGINX_BINARY` to a trusted loc
 | `npm run build:sample` | Synthetic gated sample | `dist-sample/` |
 | `npm run build:personal` | Ignored local Personal content | `dist-personal/` |
 
-GitHub Pages is the only public deployment. GitHub Actions publishes the synthetic `build:pages` artifact at `/midnight-memories/`. The public build reads `src/content/demo.ts` and `src/content/experience.ts`. Keep `public/` entirely synthetic because Vite copies every file there, even if the manifest never references it.
+GitHub Pages hosts the public demo. GitHub Actions publishes the synthetic `build:pages` artifact at `/midnight-memories/`. The public build reads `src/content/demo.ts` and `src/content/experience.ts`. Keep `public/` entirely synthetic because Vite copies every file there, even if the manifest never references it.
 
 ## Personal content
 
@@ -164,6 +164,7 @@ The Soft PIN delays loading the manifest and scene. Visitors can still inspect f
 | Timo8848 and moleculemmeng020425 | Spiral photo placement, particles and bloom |
 | particle-cinema | Scene organization and particle response |
 | Canvas UI and React Bits | Reveals, ribbon profiles and card feedback |
+| KD-Long and Wlarskog | Pointer projection and experimental input handling |
 | Envelope-reveal and 3D-Love-Letter | Seal timing, paper depth and folding |
 | Cormorant Garamond, DM Sans and Caveat | Locally served fonts under SIL OFL 1.1 |
 
@@ -175,9 +176,10 @@ The Soft PIN delays loading the manifest and scene. Visitors can still inspect f
 - M2 and M2.1 complete with public release checks and isolated deployment preparation.
 - M3 and M3.1 complete with letter, music, Soft PIN, Personal builds and immersive art direction.
 - M3.2 is complete with local media intake, file-based content authoring and production-readiness checks.
-- M3.3 focuses on photo focus transitions, pointer-field feedback and ornament art direction.
+- M3.3 adds continuous photo transitions, interactive lights and more legible invitations.
+- M3.4 awaits personal media, notes, invitation text, licensed music and verified deployment targets.
 - M4 covers mobile validation and Apple Live Photo compatibility.
-- M5 remains optional hand-control research with explicit camera permission and mouse/keyboard parity.
+- M5 includes an isolated [Worker experiment](docs/ARCHITECTURE.md#hand-control-boundary) with synthetic frames. The app never requests camera access.
 
 Read [the product requirements](docs/PRD.md), [the architecture](docs/ARCHITECTURE.md), [the references](docs/REFERENCES.md), [the roadmap](docs/ROADMAP.md) and [the deployment guide](deploy/README.md).
 

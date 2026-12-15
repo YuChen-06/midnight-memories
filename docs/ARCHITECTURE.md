@@ -31,7 +31,9 @@ The cream envelope hangs from the ribbon by a curved thread and clasp. It shares
 
 ### Photo focus lifecycle
 
-`SceneManager.focusPhoto(memory)` finds the mounted collection card by memory ID and projects its four local corners through the active camera. It returns the screen rectangle, screen rotation, a reversible update callback and a release callback. `App` uses that snapshot as the starting transform for the DOM image. The callback brings the card slightly forward, scales it gently and hides it near the end of entry. Closing runs the same state in reverse. Switching photos releases the previous focus before creating one for the new card, so closing always returns to the current story.
+`SceneManager.focusPhoto(memory)` finds a featured ornament or mounted collection card. It hides that mesh and projects four corners through the active camera in CSS pixels. `App` moves the entire paper print from that center, scale and angle while the camera zooms slightly. The cached thumbnail remains visible until the larger image loads. Closing measures the return position again at the original zoom. The scene retains ownership of the mesh layout, including changes made during resize.
+
+Switching stories releases the old card and cancels pending media work. When the new story has no visible card on the current page, the viewer fades back to the original page. Closing ignores further navigation until focus and camera state are restored.
 
 The viewer stays a native dialog. It does not create another Three.js object, renderer or gallery dependency. `prefers-reduced-motion` enters the final layout immediately and still releases the focus state. Failed image variants keep the DOM controls available.
 
@@ -43,7 +45,18 @@ Music has an independent lifecycle. The first click imports its widget. The sing
 
 ### Hand-control boundary
 
-`src/features/hand-control/` currently defines only a transport contract and lifecycle POC. The adapter is disabled by default, does not request a camera and is not imported by the main application. Worker messages carry generation IDs so late results cannot reach a newer session. Real MediaPipe inference, model delivery, gesture calibration and camera UI remain future work.
+`src/features/hand-control/` defines an opt-in Worker contract. An abort signal isolates each session, detaches callbacks and terminates the worker. The app imports neither the adapter nor a model and requests no camera access.
+
+The optional `tests/hand-worker.mjs` starts a loopback server and runs MediaPipe `detectForVideo()` in a Chrome module Worker. The test harness sends six blank frames, processes the first and newest, and checks for zero hands and clean shutdown. This verifies inference and backpressure on synthetic input. It cannot establish gesture accuracy, camera cleanup or performance on real devices.
+
+Run the experiment separately with Node 24 and Playwright Chromium or `PLAYWRIGHT_EXECUTABLE_PATH`. The test verifies both downloaded files by SHA-256. Keep the assets outside the repository.
+
+```sh
+export HAND_ASSETS="$(mktemp -d)"
+npm pack @mediapipe/tasks-vision@1.4.0 --ignore-scripts --pack-destination "$HAND_ASSETS"
+curl -fsSL https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task -o "$HAND_ASSETS/hand_landmarker.task"
+node --test tests/hand-worker.mjs
+```
 
 The renderer caps DPR at 1.6, updates projection and postprocessing on resize, and suspends its loop while hidden or context-lost. Three.js handles context restoration, then the application resizes and resumes. Reduced motion starts with idle animation and damping disabled. The scene disposal path releases listeners, controls, passes, geometries, materials, instances and textures.
 
@@ -59,12 +72,12 @@ Cloudflare Static Assets serves the primary site. The personal and sample Worker
 
 | File | Raw | gzip |
 | --- | ---: | ---: |
-| Application and GSAP | 157.39 | 55.09 |
+| Application and GSAP | 156.81 | 55.25 |
 | Three core | 232.11 | 62.62 |
 | Three renderer | 352.37 | 84.30 |
-| CSS | 6.93 | 2.54 |
-| Deferred letter JS | 4.73 | 1.89 |
-| Deferred letter CSS | 5.88 | 2.38 |
+| CSS | 7.15 | 2.62 |
+| Deferred letter JS | 4.73 | 1.90 |
+| Deferred letter CSS | 6.21 | 2.46 |
 | Deferred music JS | 4.76 | 1.89 |
 | Deferred music CSS | 2.66 | 1.11 |
 | Deferred Motion Photo JS | 0.60 | 0.35 |
