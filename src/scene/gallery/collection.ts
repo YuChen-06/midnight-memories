@@ -19,6 +19,8 @@ export function createCollection(
   const galleryView = new Vector3()
   let mounted: Mesh | undefined
   let transition: gsap.core.Timeline | undefined
+  let narrow = false
+  let bottom = .92
 
   function clear() {
     for (const card of cards) gsap.killTweensOf(card.userData)
@@ -80,11 +82,19 @@ export function createCollection(
     if (!mounted || !cards.length) return
     camera.worldToLocal(origin.copy(mounted.position))
     const span = 2 * Math.tan(MathUtils.degToRad(camera.fov / 2))
-    const step = Math.min(span * .18, span * camera.aspect * .92 / cards.length)
+    const rows = narrow && cards.length > 5 ? 2 : 1
+    const columns = Math.ceil(cards.length / rows)
+    const stride = Math.min(.18, camera.aspect * .92 / columns, (bottom - .57) / (1.16 * rows))
+    const step = span * Math.max(.05, stride)
+    const base = Math.min(.765, bottom - .67 * step / span)
     for (let index = 0; index < cards.length; index++) {
       const frame = cards[index]
-      const offset = index - (cards.length - 1) / 2
-      const ratio = offset * 2 / cards.length
+      const row = Math.floor(index / columns)
+      const count = Math.min(columns, cards.length - row * columns)
+      const offset = index % columns - (count - 1) / 2
+      const ratio = offset * 2 / count
+      const arcHeight = rows === 1 ? .135 : .023
+      const center = base - (rows - 1 - row) * stride * 1.13
       const distance = 4 + ratio * ratio * 1.2
       const start = -distance / origin.z
       const phase = MathUtils.clamp(progress.value * 1.36 - .36 * index / Math.max(1, cards.length - 1), 0, 1)
@@ -92,7 +102,7 @@ export function createCollection(
       const width = step * distance * .87 * MathUtils.smoothstep(phase, 0, .8) * frame.userData.zoom
       frame.position.set(
         MathUtils.lerp(origin.x * start, step * offset * distance, move),
-        MathUtils.lerp(origin.y * start, span * distance * (ratio ** 2 * .135 - .265), move),
+        MathUtils.lerp(origin.y * start, span * distance * (ratio ** 2 * arcHeight + .5 - center), move),
         -distance,
       )
       frame.scale.set(width, width * 1.17, width)
@@ -112,6 +122,11 @@ export function createCollection(
   }
   return {
     cards, show, layout, hover, decoration,
+    fit(width: number, height: number, toolbarTop: number) {
+      narrow = width < 600 && height > width
+      bottom = (toolbarTop - 8) / height
+      layout()
+    },
     get group(): MemoryGroup | undefined { return mounted?.userData.group },
     get transition() { return transition },
     dispose() {

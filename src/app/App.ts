@@ -39,6 +39,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   let dialogMotion: gsap.core.Timeline | undefined
   let viewerMotion: gsap.core.Timeline | undefined
   let photoFocus: PhotoFocus | undefined
+  let contextLost = false
   const focusProgress = { value: 0 }
   const viewerCopy = element('#viewer-copy')
   const print = element('.print')
@@ -55,18 +56,23 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     },
     letter: experience.letter.enabled ? () => openLetter(canvas) : undefined,
     hover(title, event) {
-      tip.hidden = !title
+      tip.hidden = !title || !event
       if (title && event) {
         tip.textContent = title
         tip.style.transform = `translate(${event.clientX}px, ${event.clientY - 20}px) translate(-50%,-100%)`
       }
     },
     lost(lost) {
+      contextLost = lost
+      if (lost) finishIntro?.()
       fallback.hidden = !lost
-      fallback.textContent = 'Restoring the winter sky…'
+      fallback.textContent = 'Restoring the winter sky… You can still read through Memories.'
     },
+    collectionBottom: () => toolbar.getBoundingClientRect().top,
   })
   const finishIntro = playIntro(scene, motion.matches)
+  const toolbarObserver = new ResizeObserver(() => scene?.fitCollection())
+  toolbarObserver.observe(toolbar)
   invitation.hidden = !experience.letter.enabled
   invitation.onclick = () => {
     indexPanel.hidePopover()
@@ -102,7 +108,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   }
   if (!scene) {
     fallback.hidden = false
-    fallback.textContent = 'The 3D tree needs WebGL 2. Open Memories to browse the stories.'
+    fallback.textContent = 'Open Memories to browse the stories.'
     pause.hidden = true
     element('.hints').hidden = true
     element('#help').hidden = true
@@ -138,6 +144,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     element('.hints').hidden = !!navigation.group
     if (!navigation.group && previous) memories.focus({ preventScroll: true })
     showPage()
+    if (contextLost && navigation.group) openMemory(0)
   }
 
   function showPage(direction?: number) {
@@ -347,6 +354,10 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     setIcon(pause, stop ? 'play' : 'pause', stop ? 'Resume motion' : 'Pause motion')
   }
   const preference = () => setMotion(motion.matches)
+  function settleReturn() {
+    if (viewer.dataset.viewerState === 'closing') viewerMotion?.progress(1)
+  }
+  window.addEventListener('resize', settleReturn)
   preference()
   pause.onclick = () => setMotion(!paused)
   function syncFullscreen() {
@@ -379,6 +390,8 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     viewer.close()
     guide.close()
     indexPanel.hidePopover()
+    toolbarObserver.disconnect()
+    window.removeEventListener('resize', settleReturn)
     scene?.dispose()
     nav.replaceChildren()
     document.removeEventListener('fullscreenchange', syncFullscreen)

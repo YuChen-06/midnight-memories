@@ -29,6 +29,9 @@ export function mountMusic(host: HTMLElement, config: MusicContent): () => void 
       <button type="button" data-action="collapse" aria-label="Collapse music player" aria-expanded="true" aria-controls="music-controls">
         ${icon('M6 9l6 6 6-6')}
       </button>
+      <button type="button" data-action="close" aria-label="Close music player">
+        ${icon('M6 6l12 12M6 18L18 6')}
+      </button>
     </div>
     <div id="music-controls">
       <input data-action="progress" type="range" min="0" step="0.1" value="0" aria-label="Track progress">
@@ -50,6 +53,7 @@ export function mountMusic(host: HTMLElement, config: MusicContent): () => void 
   const mute = root.querySelector<HTMLButtonElement>('[data-action="mute"]')!
   const loop = root.querySelector<HTMLButtonElement>('[data-action="loop"]')!
   const collapse = root.querySelector<HTMLButtonElement>('[data-action="collapse"]')!
+  const close = root.querySelector<HTMLButtonElement>('[data-action="close"]')!
   const volume = root.querySelector<HTMLInputElement>('[data-action="volume"]')!
   const progress = root.querySelector<HTMLInputElement>('[data-action="progress"]')!
   root.querySelector('strong')!.textContent = config.title
@@ -100,6 +104,7 @@ export function mountMusic(host: HTMLElement, config: MusicContent): () => void 
   }, { signal })
   collapse.addEventListener('click', () => {
     controls.hidden = !controls.hidden
+    close.hidden = controls.hidden
     root.dataset.collapsed = String(controls.hidden)
     collapse.setAttribute('aria-expanded', String(!controls.hidden))
     collapse.setAttribute('aria-label', controls.hidden ? 'Expand music player' : 'Collapse music player')

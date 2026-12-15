@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#040b19" />
     <link rel="icon" href="%BASE_URL%star.svg" />
     <title>Christmas Tree Memory — A Little Christmas World</title>
@@ -25,13 +25,13 @@
         </div>
       </header>
       <footer>
-        <button id="memories" popovertarget="index"><span data-icon="index"></span>Memories</button>
+        <button id="memories" popovertarget="index" aria-label="Memories"><span data-icon="index"></span><span class="label">Memories</span></button>
         <div id="index" popover>
           <nav aria-label="Memory collections"></nav>
           <button id="invitation" hidden><span data-icon="letter"></span>Open invitation</button>
         </div>
         <section id="collection" hidden aria-label="Open collection">
-          <button id="back"><span data-icon="back"></span>Back to tree</button>
+          <button id="back" aria-label="Back to tree"><span data-icon="back"></span><span class="label">Back to tree</span></button>
           <strong id="group-title" aria-live="polite"></strong>
           <button id="page-prev" class="circle" data-icon="previous" aria-label="Previous page"></button>
           <button id="open">Open photo</button>
@@ -53,10 +53,12 @@
       <button class="close circle" data-icon="close" aria-label="Close"></button>
       <img src="%BASE_URL%star.svg" alt="" width="48" />
       <h2 id="guide-title">Explore the tree</h2>
-      <p>Drag to turn the tree and scroll to move closer. Select a hanging photo to read its story.</p>
-      <p>Choose a gold symbol to unfold a collection. Choose another to switch, or the same one to return to the tree.</p>
-      <p>Open Memories for a keyboard-accessible index. Choose Open photo to start reading.</p>
-      <p>Use the arrow keys to turn the pages of a memory. Press Escape to go back.</p>
+      <div class="guide-copy" tabindex="0">
+        <p>Drag to turn the tree and pinch or scroll to zoom. Select a hanging photo to read its story.</p>
+        <p>Choose a gold symbol to unfold a collection. Choose another to switch, or the same one to return to the tree.</p>
+        <p>Open Memories for a keyboard-accessible index. Choose Open photo to start reading.</p>
+        <p>Use the arrows to browse photos. Close the photo or press Escape to go back.</p>
+      </div>
     </dialog>
     <dialog id="viewer" aria-labelledby="title">
       <button class="close circle" data-icon="close" aria-label="Close memory"></button>
@@ -66,7 +68,7 @@
         <div id="live" hidden></div>
       </div>
       <article>
-        <div id="viewer-copy" aria-live="polite">
+        <div id="viewer-copy" aria-live="polite" tabindex="0">
           <time></time>
           <h2 id="title"></h2>
           <p id="note"></p>

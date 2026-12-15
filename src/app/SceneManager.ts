@@ -24,6 +24,7 @@ interface Events {
   letter?: () => void
   hover: (title?: string, event?: PointerEvent) => void
   lost: (lost: boolean) => void
+  collectionBottom: () => number
 }
 
 export interface PhotoFocus {
@@ -75,7 +76,8 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     star, tree, snow, ribbon.mesh, ornaments.root)
   const composer = new EffectComposer(renderer)
   composer.addPass(new RenderPass(scene, camera))
-  composer.addPass(new UnrealBloomPass(new Vector2(1, 1), .08, .08, 1.06))
+  const bloom = new UnrealBloomPass(new Vector2(1, 1), .08, .08, 1.06)
+  composer.addPass(bloom)
   composer.addPass(new OutputPass())
 
   const listeners = new AbortController()
@@ -91,6 +93,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   const previousTarget = new Vector3()
   const intersections: Intersection<Mesh>[] = []
   const down = new Vector2()
+  const projected = new Vector3()
   let pointerId: number | undefined
   let hovered: Mesh | undefined
   let paused = false
@@ -105,6 +108,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   let resumeAt = 0
   let last = 0
   let time = 0
+  let dirty = true
 
   function setRay(event: PointerEvent) {
     const rect = canvas.getBoundingClientRect()
@@ -122,7 +126,25 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     } else ray.intersectObjects(ornaments.hits, false, intersections)
     const badge = intersections.find(hit => hit.object.userData.group &&
       hit.uv && Math.hypot(hit.uv.x - .5, hit.uv.y - .5) < .46)
-    return badge?.object ?? intersections.find(hit => hit.object === letter?.hit || hit.object.userData.memory)?.object
+    const direct = badge?.object ?? intersections.find(hit => hit.object === letter?.hit || hit.object.userData.memory)?.object
+    if (direct || event.pointerType !== 'touch') return direct
+    let closest: Mesh | undefined
+    let radius = 22
+    const check = (objects: Mesh[]) => {
+      for (const object of objects) {
+        object.getWorldPosition(projected).project(camera)
+        const distance = Math.hypot((projected.x - pointer.x) * canvas.clientWidth, (projected.y - pointer.y) * canvas.clientHeight) / 2
+        if (distance < radius) {
+          radius = distance
+          closest = object
+        }
+      }
+    }
+    if (collection.group || collection.transition) {
+      check(ornaments.markers)
+      if (!collection.transition) check(collection.cards)
+    } else check(ornaments.hits)
+    return closest
   }
 
   function syncPointerStrength() {
@@ -183,12 +205,21 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   canvas.addEventListener('pointerdown', event => {
     pointerId = event.button === 0 && event.isPrimary ? event.pointerId : undefined
     down.set(event.clientX, event.clientY)
+    if (event.pointerType === 'touch') {
+      if (pointerId === undefined) return resetPointer()
+      const hit = pick(event)
+      hover(hit)
+      trackPointer(event, hit)
+    }
   }, options)
   canvas.addEventListener('pointermove', event => {
     const hit = event.buttons ? undefined : pick(event)
     trackPointer(event, hit)
     if (event.buttons) {
-      if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > 5) pointerId = undefined
+      if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > (event.pointerType === 'touch' ? 9 : 5)) {
+        pointerId = undefined
+        if (hovered) hover()
+      }
       return
     }
     hover(hit, event)
@@ -200,10 +231,13 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     hover()
   }, options)
   canvas.addEventListener('pointercancel', resetPointer, options)
+  canvas.addEventListener('lostpointercapture', resetPointer, options)
   canvas.addEventListener('pointerup', event => {
-    if (event.pointerId !== pointerId) return
+    const tapped = event.pointerId === pointerId
+    if (event.pointerType === 'touch') resetPointer()
+    if (!tapped) return
     pointerId = undefined
-    if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > 5) return
+    if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > (event.pointerType === 'touch' ? 9 : 5)) return
     const hit = pick(event)
     if (hit?.userData.group) events.group(hit.userData.group)
     if (hit?.userData.memory) events.memory(hit.userData.memory)
@@ -225,31 +259,48 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     hover()
     lockCamera()
     const marker = group && ornaments.markers[manifest.groups.indexOf(group)]
+    if (group) fitCollection()
     collection.show(marker, memories, reduced, () => {
       controls.enabled = !group && !modal
       idle()
       events.settled()
     })
+    if (lost || document.hidden || modal) collection.transition?.pause()
+  }
+
+  function fitCollection() {
+    const bottom = events.collectionBottom()
+    if (bottom > 0 && canvas.clientHeight) {
+      collection.fit(canvas.clientWidth, canvas.clientHeight, bottom)
+      dirty = true
+    }
   }
 
   function resize() {
     const width = canvas.clientWidth
     const height = canvas.clientHeight
-    const ratio = Math.min(window.devicePixelRatio, settings.pixelRatio)
+    if (!width || !height || lost) return
+    dirty = true
+    const compact = Math.min(width, height) <= 540
+    const ratio = Math.min(window.devicePixelRatio, compact ? 1.35 : settings.pixelRatio)
     camera.aspect = width / height
-    camera.fov = Math.max(36, 2 * Math.atan(.25 / camera.aspect) * 180 / Math.PI)
+    camera.fov = Math.max(36, 2 * Math.atan(.31 / camera.aspect) * 180 / Math.PI)
     camera.updateProjectionMatrix()
+    bloom.enabled = !compact
+    snow.geometry.setDrawRange(0, compact ? 320 : settings.snow)
     renderer.setPixelRatio(ratio)
     renderer.setSize(width, height, false)
     composer.setPixelRatio(ratio)
     composer.setSize(width, height)
-    tree.material.uniforms.scale.value = snow.material.uniforms.scale.value = ratio * height / 860
-    collection.layout()
+    tree.material.uniforms.scale.value = snow.material.uniforms.scale.value = ratio * Math.min(height, width * 1.32) / 860
+    fitCollection()
   }
 
   function render(now: number) {
     const delta = Math.min(.08, (now - last) / 1000)
     last = now
+    if (modal && intro.ornaments === 1 && !dirty) return
+    dirty = false
     if (!paused && (!modal || intro.ornaments < 1)) time += delta
     if (controls.enabled) {
       controls.autoRotate = !paused && !interacting && !hovered && now > resumeAt
@@ -283,6 +334,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     composer.render(delta)
   }
   function updateIntro() {
+    dirty = true
     scene.backgroundIntensity = intro.sky
     snow.material.uniforms.reveal.value = intro.sky
     tree.material.uniforms.reveal.value = intro.gather
@@ -290,12 +342,17 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     ribbon.draw(intro.ribbon)
   }
   function syncLoop() {
+    if (lost || document.hidden) {
+      resetPointer()
+      idle()
+    }
+    dirty = true
+    collection.transition?.paused(lost || document.hidden || modal)
     renderer.setAnimationLoop(lost || document.hidden ? null : render)
   }
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault()
     lost = true
-    resetPointer()
     syncLoop()
     events.lost(true)
   }, options)
@@ -311,6 +368,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   syncLoop()
   return {
     showGroup,
+    fitCollection,
     intro,
     updateIntro,
     setMotion(stop: boolean, reduce: boolean) {
@@ -326,7 +384,8 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       modal = open
       if (open) lockCamera()
       else controls.enabled = !collection.group && !collection.transition
-      collection.transition?.paused(open)
+      dirty = true
+      collection.transition?.paused(open || lost || document.hidden)
       if (open) resetPointer()
       syncPointerStrength()
       idle()
@@ -338,6 +397,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       const center = letter.hit.getWorldPosition(target.clone())
       const closeUp = position.clone().sub(target).multiplyScalar(.48).add(center)
       return (progress: number) => {
+        dirty = true
         camera.position.lerpVectors(position, closeUp, progress)
         controls.target.lerpVectors(target, center, progress)
         camera.lookAt(controls.target)
@@ -370,6 +430,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       const thumbnail = ornaments.preview(memory)
       frame.visible = false
       function update(progress: number) {
+        dirty = true
         camera.zoom = zoom * (1 + progress * .035)
         camera.updateProjectionMatrix()
       }

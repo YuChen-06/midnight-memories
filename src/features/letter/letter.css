@@ -9,13 +9,14 @@
 
 #letter {
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.14' filter='url(%23n)'/%3E%3C/svg%3E");
-  --paper-top: max(34px, env(safe-area-inset-top));
-  --paper-bottom: max(34px, env(safe-area-inset-bottom));
+  --paper-top: calc(34px + var(--safe-top));
+  --paper-bottom: calc(34px + var(--safe-bottom));
+  inset: 0;
   width: 100%;
   height: 100dvh;
   max-width: none;
   max-height: none;
-  padding: var(--paper-top) 0 var(--paper-bottom);
+  padding: var(--paper-top) var(--safe-right) var(--paper-bottom) var(--safe-left);
   border: 0;
   border-radius: 0;
   overflow: hidden;
@@ -24,11 +25,11 @@
 }
 #letter[open] { display: grid; place-items: center }
 #letter::backdrop { background: transparent; backdrop-filter: none }
-#letter .close, #skip-letter { top: max(12px, env(safe-area-inset-top)); height: 42px; z-index: 5 }
-#letter .close { width: 42px }
+#letter .close, #skip-letter { top: calc(12px + var(--safe-top)); height: 44px; z-index: 5 }
+#letter .close { right: var(--right) }
 #skip-letter {
   position: absolute;
-  left: 18px;
+  left: var(--left);
   padding: 0 17px;
   border: 1px solid var(--line);
   border-radius: 32px;
@@ -39,7 +40,7 @@
 #skip-letter:hover { border-color: var(--gold) }
 .letter-stage {
   position: relative;
-  width: min(572px, 92vw);
+  width: min(572px, var(--dialog-width));
   perspective: 1200px;
   pointer-events: none;
 }
@@ -136,7 +137,8 @@
   scrollbar-width: thin;
   scrollbar-color: #a28766 transparent;
   color: #40382f;
-  padding: clamp(24px, 4.6dvh, 44px) clamp(28px, 7vw, 64px);
+  border-block: 16px solid transparent;
+  padding: clamp(8px, 4.6dvh - 16px, 28px) clamp(28px, 7vw, 64px);
   background:
     var(--grain),
     radial-gradient(ellipse at 44% 35%, #fffcf3, #f7eedb 75%, #ecdbba);
@@ -208,13 +210,20 @@
   text-align: right;
   padding-right: 4%;
 }
-@media (max-width: 710px) {
+@media (max-width: 760px), (max-height: 540px) {
   #letter {
-    --paper-top: calc(54px + max(12px, env(safe-area-inset-top)));
-    --paper-bottom: max(22px, env(safe-area-inset-bottom));
+    --paper-top: calc(66px + var(--safe-top));
+    --paper-bottom: calc(12px + var(--safe-bottom));
   }
-  #letter p, .letter-paper dd { font-size: 19px }
+  #letter p, .letter-paper dd { font-size: 19px; line-height: 1.5 }
   .letter-paper dl div { grid-template-columns: 64px minmax(0, 1fr) }
+  .letter-kicker { gap: 8px; letter-spacing: .14em }
+  .letter-kicker::before, .letter-kicker::after { width: 18px }
+}
+@media (max-height: 540px) {
+  .letter-winter svg { height: 30px }
+  .letter-kicker { margin-top: 6px }
+  #letter-title { margin: 4px 0 12px }
 }
 @media (max-width: 340px) {
   .letter-paper dl div { grid-template-columns: minmax(0, 1fr); gap: 3px }

@@ -36,6 +36,13 @@ export async function launch(signal: AbortSignal, config: RuntimeConfig) {
       if (signal.aborted) return
       const dispose = mountMusic(host, experience.music)
       host.querySelector('button')?.focus()
+      host.querySelector('[data-action="close"]')?.addEventListener('click', () => {
+        signal.removeEventListener('abort', dispose)
+        dispose()
+        toggle.disabled = host.hidden = false
+        host.replaceChildren(toggle)
+        toggle.focus({ preventScroll: true })
+      }, { once: true })
       signal.addEventListener('abort', dispose, { once: true })
     } catch {
       toggle.disabled = false

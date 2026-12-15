@@ -200,10 +200,21 @@ test('Pages production build in Chromium', async context => {
     await page.getByLabel('Volume').press('End')
     await button('Pause track').click()
     assert.ok(await audio.evaluate(track => track.volume === 1 && !track.muted && track.paused))
+    await page.getByLabel('Track progress').press('Home')
+    await page.getByLabel('Track progress').press('ArrowRight')
+    assert.ok(await audio.evaluate(track => Math.abs(track.currentTime - .1) < .01))
     await button('Collapse music player').click()
     assert.equal(await page.isVisible('#music-controls'), false)
     await button('Expand music player').click()
     assert.equal(await audio.count(), 1)
+    await button('Close music player').click()
+    assert.equal(await audio.count(), 0)
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'music-toggle')
+    await button('Open music player').click()
+    await button('Play track').waitFor()
+    assert.equal(await audio.count(), 1)
+    assert.equal(await audio.getAttribute('src'), null)
+    await button('Close music player').click()
   })
 
   await context.test('reduced motion, ribbon picking, on-demand loading and drag threshold', async () => {
@@ -294,6 +305,61 @@ test('Pages production build in Chromium', async context => {
     assert.ok(adjusted.equals(await view()), 'Camera must return to the same framing')
   })
 
+  await context.test('touch picks, orbit, pinch, orientation and WebGL recovery', async () => {
+    const tab = await browser.newPage({
+      isMobile: true, hasTouch: true, deviceScaleFactor: 3, reducedMotion: 'reduce',
+      viewport: { width: 390, height: 844 },
+    })
+    try {
+      const failures = []
+      tab.on('pageerror', error => failures.push(error.message))
+      const session = await tab.context().newCDPSession(tab)
+      const touch = (type, ...points) => session.send('Input.dispatchTouchEvent', {
+        type, touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+      })
+      await tab.goto(url, { waitUntil: 'networkidle' })
+      const canvas = tab.locator('canvas')
+      assert.ok(await canvas.evaluate(element => element.width <= 390 * 1.35))
+      const before = await canvas.screenshot()
+      await touch('touchStart', [259, 340], [130, 440])
+      await touch('touchMove', [300, 300], [80, 490])
+      await touch('touchEnd')
+      const zoomed = await canvas.screenshot()
+      assert.ok(!zoomed.equals(before))
+      await touch('touchStart', [260, 340])
+      await touch('touchMove', [130, 360])
+      await touch('touchEnd')
+      assert.ok(!zoomed.equals(await canvas.screenshot()))
+      assert.equal(await tab.isVisible('dialog[open], #collection'), false)
+      await tab.reload({ waitUntil: 'networkidle' })
+      await tab.touchscreen.tap(259, 340)
+      await tab.waitForSelector('#viewer[open]')
+      await tab.setViewportSize({ width: 844, height: 390 })
+      await tab.tap('#viewer .close')
+      await tab.setViewportSize({ width: 390, height: 844 })
+      await tab.waitForFunction(() => document.querySelector('canvas').height > 900)
+      await tab.touchscreen.tap(200, 295)
+      await tab.waitForSelector('#collection')
+      await tab.tap('#back')
+      await canvas.evaluate(element => {
+        window.loss = element.getContext('webgl2').getExtension('WEBGL_lose_context')
+        window.loss.loseContext()
+      })
+      await tab.waitForSelector('#fallback')
+      await tab.tap('#memories')
+      await tab.tap('nav button:first-child')
+      await tab.waitForSelector('#viewer[open]')
+      await tab.tap('#viewer .close')
+      await tab.evaluate(() => window.loss.restoreContext())
+      await tab.waitForSelector('#fallback', { state: 'hidden' })
+      await tab.tap('#back')
+      await tab.touchscreen.tap(259, 340)
+      await tab.waitForSelector('#viewer[open]')
+      assert.deepEqual(failures, [])
+    } finally {
+      await tab.close()
+    }
+  })
   await context.test('a preload failure reloads only once per entry', async () => {
     const preload = () => page.evaluate(() => window.dispatchEvent(new Event('vite:preloadError', { cancelable: true })))
     await Promise.all([page.waitForEvent('domcontentloaded'), preload()])
