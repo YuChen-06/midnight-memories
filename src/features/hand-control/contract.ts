@@ -25,19 +25,19 @@ export interface HandInput {
 
 export type ControlInput = MouseInput | HandInput
 
-/**
- * A future MediaPipe Worker runs inference off the render loop, keeping only the
- * newest pending frame. Send ready after initialization, then one hand in scene
- * coordinates (−1 to 1, up positive). The camera owner must stop its own tracks
- * on abort. Worker termination does not guarantee delivery of a final message.
- */
+export type HandSample = Omit<HandInput, 'kind'>
+export type HandFrame = { type: 'frame', timestamp: number, image: ImageData | ImageBitmap }
+export type HandControlWorkerRequest = { type: 'start' } | HandFrame | { type: 'stop' }
+
 export type HandControlWorkerEvent =
   | { type: 'ready' }
-  | { type: 'hand-input', input: Omit<HandInput, 'kind'> }
+  | { type: 'hand-input', input: HandSample }
+  | { type: 'result', timestamp: number, input: HandSample | null }
+  | { type: 'stopped' }
   | { type: 'error', message: string }
 
 export interface HandControlWorkerPort extends Pick<Worker, 'onmessage' | 'onerror' | 'onmessageerror' | 'terminate'> {
-  postMessage(message: { type: 'start' }): void
+  postMessage(message: HandControlWorkerRequest, transfer?: Transferable[]): void
 }
 
 export interface HandControlSnapshot {
@@ -49,6 +49,8 @@ export interface HandControlSnapshot {
 export interface HandControlOptions {
   enabled?: boolean
   createWorker?: (signal: AbortSignal) => HandControlWorkerPort
+  getUserMedia?: (constraints: MediaStreamConstraints) => Promise<MediaStream>
+  signal?: AbortSignal
   onInput?: (input: ControlInput) => void
   onStateChange?: (snapshot: HandControlSnapshot) => void
 }

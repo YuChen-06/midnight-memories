@@ -10,31 +10,6 @@ import { test } from 'node:test'
 import { stripTypeScriptTypes } from 'node:module'
 import { chromium } from 'playwright'
 
-const workerSource = `
-import { FilesetResolver, HandLandmarker } from '/vision_bundle.mjs'
-let detector
-self.onmessage = async ({ data }) => {
-  try {
-    if (data.type === 'start') {
-      const vision = await FilesetResolver.forVisionTasks('/wasm', true)
-      detector = await HandLandmarker.createFromOptions(vision, {
-        baseOptions: { modelAssetPath: '/hand_landmarker.task' },
-        runningMode: 'VIDEO', numHands: 1,
-      })
-      postMessage({ type: 'ready' })
-    } else if (data.type === 'frame') {
-      const hands = detector.detectForVideo(data.image, 1 + data.sequence * 60).landmarks.length
-      postMessage({ type: 'result', sequence: data.sequence, hands })
-    } else if (data.type === 'stop') {
-      detector.close()
-      postMessage({ type: 'stopped' })
-      self.close()
-    }
-  } catch (error) {
-    postMessage({ type: 'error', message: String(error) })
-  }
-}`
-
 async function verified(path, checksum) {
   const bytes = await readFile(path)
   assert.equal(createHash('sha256').update(bytes).digest('hex'), checksum)
@@ -51,18 +26,23 @@ test('Chromium Worker runs HandLandmarker on the first and newest synthetic fram
   execFileSync('tar', ['-xzf', archive, '-C', directory])
   const files = new Map([
     ['/', ['text/html', '<!doctype html>']],
-    ['/worker.js', ['text/javascript', workerSource]],
-    ['/control.js', ['text/javascript', stripTypeScriptTypes(await readFile('src/features/hand-control/HandControl.ts', 'utf8'))]],
     ['/hand_landmarker.task', ['application/octet-stream', await verified(join(assets, 'hand_landmarker.task'),
       'fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1')]],
   ])
+  for (const name of ['HandControl.ts', 'frames.ts', 'hand.worker.ts', 'landmarks.ts']) {
+    const source = await readFile(join('src/features/hand-control', name), 'utf8')
+    files.set('/' + name, ['text/javascript', stripTypeScriptTypes(source)])
+  }
   for (const name of ['vision_bundle.mjs', 'wasm/vision_wasm_module_internal.js', 'wasm/vision_wasm_module_internal.wasm']) {
     files.set('/' + name, [name.endsWith('.wasm') ? 'application/wasm' : 'text/javascript', await readFile(join(directory, 'package', name))])
   }
   const server = createServer((request, response) => {
     const file = files.get(request.url)
     if (!file) return response.writeHead(404).end()
-    response.writeHead(200, { 'content-type': file[0], 'content-security-policy': "default-src 'self' 'wasm-unsafe-eval'" }).end(file[1])
+    response.writeHead(200, {
+      'content-type': file[0], 'content-security-policy': "default-src 'self' 'wasm-unsafe-eval'",
+      'permissions-policy': 'camera=(), microphone=()',
+    }).end(file[1])
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -72,50 +52,139 @@ test('Chromium Worker runs HandLandmarker on the first and newest synthetic fram
   const page = await browser.newPage()
   await page.goto(`http://127.0.0.1:${server.address().port}`)
   const result = await page.evaluate(async () => {
-    const { createHandControl } = await import('/control.js')
+    const { createHandControl } = await import('/HandControl.ts')
+    const { createHandWorker } = await import('/frames.ts')
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('Worker timed out')), 15000)
       const states = []
       const results = []
-      let worker, pending, busy = false
-      function send(sequence) {
-        busy = true
-        const image = new ImageData(256, 256)
-        image.data.fill(255)
-        worker.postMessage({ type: 'frame', sequence, image }, [image.data.buffer])
-      }
+      const images = []
       const control = createHandControl({
         enabled: true,
         createWorker(signal) {
-          worker = new Worker('/worker.js', { type: 'module' })
+          const worker = createHandWorker()
           worker.addEventListener('error', event => reject(new Error(event.message)))
           worker.addEventListener('message', ({ data }) => {
             if (data.type === 'result') {
-              results.push([data.sequence, data.hands])
-              busy = false
-              if (pending === undefined) return worker.postMessage({ type: 'stop' })
-              send(pending)
-              pending = undefined
+              results.push([data.timestamp, data.input])
+              if (results.length === 2) worker.postMessage({ type: 'stop' })
             } else if (data.type === 'stopped') {
               control.stop()
               clearTimeout(timer)
-              resolve({ states, results, aborted: signal.aborted })
+              resolve({ states, results, aborted: signal.aborted, transferred: images.map(image => !image.data.byteLength) })
             }
           })
           return worker
         },
+        onInput: () => reject(new Error('Blank frame produced hand input')),
         onStateChange({ state, error }) {
           states.push(state)
           if (state === 'error') reject(new Error(error))
           if (state !== 'active') return
           for (let sequence = 0; sequence < 6; sequence++) {
-            if (busy) pending = sequence
-            else send(sequence)
+            const image = new ImageData(256, 256)
+            image.data.fill(255)
+            images.push(image)
+            control.submitFrame(image, 1 + sequence * 60)
           }
         },
       })
       control.start()
     })
   })
-  assert.deepEqual(result, { states: ['starting', 'active', 'idle'], results: [[0, 0], [5, 0]], aborted: true })
+  assert.deepEqual(result, {
+    states: ['starting', 'active', 'idle'], results: [[1, null], [301, null]], aborted: true,
+    transferred: [true, false, false, false, false, true],
+  })
+
+  for (const reason of ['pagehide', 'hidden', 'modal', 'ended']) {
+    async function exerciseVideo(reason) {
+      const { createHandControl } = await import('/HandControl.ts')
+      const { createHandWorker } = await import('/frames.ts')
+      const canvas = document.createElement('canvas')
+      const drawing = canvas.getContext('2d')
+      const stream = canvas.captureStream(15)
+      const [track] = stream.getVideoTracks()
+      const paint = setInterval(() => drawing.fillRect(0, 0, 100, 100), 50)
+      const states = []
+      const requests = []
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Video timed out')), 15000)
+        const control = createHandControl({
+          enabled: true,
+          createWorker(signal) {
+            const worker = createHandWorker()
+            worker.addEventListener('message', ({ data }) => {
+              if (data.type !== 'result') return
+              clearInterval(paint)
+              clearTimeout(timer)
+              if (reason === 'hidden') {
+                Object.defineProperty(document, 'hidden', { value: true, configurable: true })
+                document.dispatchEvent(new Event('visibilitychange'))
+                control.start()
+                delete document.hidden
+                document.dispatchEvent(new Event('visibilitychange'))
+              } else if (reason === 'modal') {
+                control.setModal(true)
+                control.start()
+                control.setModal(false)
+              } else if (reason === 'ended') {
+                track.dispatchEvent(new Event('ended'))
+              } else {
+                window.dispatchEvent(new Event('pagehide'))
+                window.dispatchEvent(new Event('pageshow'))
+              }
+              resolve({ states, requests, aborted: signal.aborted, track: track.readyState, input: data.input })
+            })
+            return worker
+          },
+          async getUserMedia(constraints) {
+            requests.push(constraints)
+            return stream
+          },
+          onStateChange({ state, error }) {
+            states.push(state)
+            if (error && error !== 'Video ended') reject(new Error(error))
+          },
+        })
+        control.start()
+      })
+    }
+    await context.test(`synthetic video capture stops on ${reason} and never auto-resumes`, async () => {
+      const capture = await page.evaluate(exerciseVideo, reason)
+      assert.deepEqual(capture, {
+        states: ['starting', 'active', reason === 'ended' ? 'error' : 'idle'], requests: [{ video: true, audio: false }],
+        aborted: true, track: 'ended', input: null,
+      })
+    })
+  }
+
+  await context.test('model initialization failure never requests video and preserves mouse input', async () => {
+    files.delete('/hand_landmarker.task')
+    const failure = await page.evaluate(async () => {
+      const { createHandControl } = await import('/HandControl.ts')
+      const { createHandWorker } = await import('/frames.ts')
+      let requested = false
+      const failed = Promise.withResolvers()
+      const control = createHandControl({
+        enabled: true,
+        createWorker: createHandWorker,
+        getUserMedia() {
+          requested = true
+          throw new Error('Unexpected video request')
+        },
+        onStateChange({ state, error }) {
+          if (state === 'error') failed.resolve(error)
+        },
+      })
+      control.start()
+      const error = await failed.promise
+      const fallback = control.acceptMouseInput({
+        kind: 'mouse', position: { x: 0, y: 0 }, active: true, velocity: 0, timestamp: 1,
+      })
+      control.dispose()
+      return { requested, error, fallback }
+    })
+    assert.deepEqual(failure, { requested: false, error: 'Hand model unavailable', fallback: true })
+  })
 })
