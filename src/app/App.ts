@@ -39,7 +39,9 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   let dialogMotion: gsap.core.Timeline | undefined
   let viewerMotion: gsap.core.Timeline | undefined
   let photoFocus: PhotoFocus | undefined
+  const focusProgress = { value: 0 }
   const viewerCopy = element('#viewer-copy')
+  const print = element('.print')
 
   document.querySelectorAll<HTMLElement>('[data-icon]').forEach(target => {
     setIcon(target, target.dataset.icon!)
@@ -47,7 +49,10 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   const scene = createScene(canvas, manifest, {
     group: select,
     settled: () => navigation.settle(),
-    memory: memory => openMemory(navigation.photos.indexOf(memory)),
+    memory: memory => {
+      canvas.focus({ preventScroll: true })
+      openMemory(navigation.photos.indexOf(memory))
+    },
     letter: experience.letter.enabled ? () => openLetter(canvas) : undefined,
     hover(title, event) {
       tip.hidden = !title
@@ -159,89 +164,37 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     returnFocus = document.activeElement instanceof HTMLButtonElement ? document.activeElement : canvas
     scene?.setModal(true)
     dialog.showModal()
-    if (motion.matches) return
+    if (motion.matches || dialog === viewer) return
     dialogMotion = gsap.timeline().fromTo(dialog, { opacity: 0, y: 14 }, {
       opacity: 1, y: 0, duration: .38, ease: 'power2.out',
     })
   }
-  function closeViewer() {
-    if (!viewer.open) return
-    if (viewer.dataset.viewerState === 'closing') return
-    const finish = () => {
-      viewerMotion?.kill()
-      viewerMotion = undefined
-      dialogMotion?.kill()
-      dialogMotion = undefined
-      gsap.killTweensOf([viewer, image, viewerCopy])
-      gsap.set([viewer, image, viewerCopy], { clearProps: 'opacity,transform' })
-      media?.abort()
-      photoFocus?.release()
-      photoFocus = undefined
-      viewer.dataset.viewerState = 'closed'
-      viewer.close()
-      navigation.back()
-      if (!scene) {
-        navigation.back()
-        navigation.settle()
-      }
-      scene?.setModal(false)
-      returnFocus?.focus({ preventScroll: true })
+  function cardTransform() {
+    if (!photoFocus) return { opacity: 0, y: 10, scale: .94 }
+    const { center, width, height, rotation } = photoFocus.project()
+    const target = print.getBoundingClientRect()
+    return {
+      x: center.x - target.left - target.width / 2 + Number(gsap.getProperty(print, 'x')),
+      y: center.y - target.top - target.height / 2 + Number(gsap.getProperty(print, 'y')),
+      scale: Math.min(width / print.offsetWidth, height / print.offsetHeight),
+      rotation, opacity: 1,
     }
-    if (motion.matches) {
-      finish()
-      return
-    }
-    viewer.dataset.viewerState = 'closing'
-    viewerMotion?.kill()
-    dialogMotion?.kill()
-    const focus = photoFocus
-    if (!focus) {
-      viewer.dataset.viewerState = 'closing'
-      viewerMotion?.kill()
-      dialogMotion?.kill()
-      viewerMotion = gsap.timeline({ onComplete: finish })
-        .to(image, { opacity: 0, scale: .94, y: 10, duration: .24, ease: 'power2.in' }, 0)
-        .to(viewerCopy, { opacity: 0, y: 14, duration: .18, ease: 'power2.in' }, 0)
-        .to(viewer, { opacity: 0, y: 10, duration: .28, ease: 'power2.in' }, .08)
-      return
-    }
-    const target = image.getBoundingClientRect()
-    viewerMotion = gsap.timeline({
-      paused: true,
-      onUpdate: () => focus.update(1 - (viewerMotion?.progress() ?? 0)),
-      onComplete: finish,
-    }).to(image, {
-      x: focus.left + focus.width / 2 - target.left - target.width / 2,
-      y: focus.top + focus.height / 2 - target.top - target.height / 2,
-      scale: Math.max(.08, Math.min(focus.width / Math.max(1, target.width), focus.height / Math.max(1, target.height))),
-      rotation: focus.rotation,
-      opacity: 0,
-      duration: .34,
-      ease: 'power2.in',
-    }, 0).to(viewerCopy, {
-      opacity: 0,
-      y: 14,
-      duration: .18,
-      ease: 'power2.in',
-    }, 0).to(viewer, {
-      opacity: 0,
-      y: 10,
-      duration: .28,
-      ease: 'power2.in',
-    }, .08)
-    viewerMotion.play()
   }
   function close(dialog: HTMLDialogElement) {
-    if (dialog === viewer) {
-      closeViewer()
-      return
-    }
-    if (!dialog.open || dialogMotion?.reversed()) return
+    if (!dialog.open || dialogMotion?.reversed() || viewer.dataset.viewerState === 'closing') return
     const finish = () => {
       dialogMotion?.kill()
       dialogMotion = undefined
-      gsap.killTweensOf(image)
-      gsap.set([dialog, image], { clearProps: 'opacity,transform' })
+      if (dialog === viewer) {
+        viewerMotion?.kill()
+        viewerMotion = undefined
+        photoFocus?.release()
+        photoFocus = undefined
+        media?.abort()
+        viewer.dataset.viewerState = 'closed'
+        gsap.set([print, viewerCopy], { clearProps: 'opacity,transform' })
+      }
+      gsap.set(dialog, { clearProps: 'opacity,transform' })
       dialog.close()
       navigation.back()
       if (!scene) {
@@ -251,8 +204,19 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
       scene?.setModal(false)
       returnFocus?.focus({ preventScroll: true })
     }
-    if (motion.matches || !dialogMotion?.time()) finish()
-    else dialogMotion.eventCallback('onReverseComplete', finish).timeScale(1.65).reverse()
+    if (motion.matches) return finish()
+    if (dialog === viewer) {
+      viewer.dataset.viewerState = 'closing'
+      viewerMotion?.kill()
+      photoFocus?.update(0)
+      const target = cardTransform()
+      photoFocus?.update(focusProgress.value)
+      viewerMotion = gsap.timeline({ onComplete: finish })
+        .to(print, { ...target, duration: .4, ease: 'power2.inOut' }, 0)
+        .to(focusProgress, { value: 0, duration: .4, onUpdate: () => photoFocus?.update(focusProgress.value) }, 0)
+        .to(viewerCopy, { opacity: 0, y: 10, duration: .14 }, 0)
+    } else if (dialogMotion?.time()) dialogMotion.eventCallback('onReverseComplete', finish).timeScale(1.65).reverse()
+    else finish()
   }
   for (const dialog of [viewer, guide]) {
     dialog.oncancel = event => {
@@ -269,13 +233,15 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     open(guide)
   }
   function openMemory(index: number) {
-    if (dialogMotion?.reversed()) return
+    if (viewer.dataset.viewerState === 'closing') return
+    const direction = index < (navigation.photo ?? 0) ? -1 : 1
     const memory = navigation.openPhoto(index)
     if (!memory) return
     const firstOpen = !viewer.open
     photoFocus?.release()
-    photoFocus = scene?.focusPhoto?.(memory)
-    if (!firstOpen) photoFocus?.update(1)
+    photoFocus = scene?.focusPhoto(memory)
+    if (firstOpen || motion.matches) focusProgress.value = 0
+    else photoFocus?.update(focusProgress.value)
     media?.abort()
     media = new AbortController()
     const { signal } = media
@@ -295,19 +261,35 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
         if (source === original) full.hidden = true
       } else {
         image.hidden = full.hidden = true
+        thumbnail?.remove()
         element('#unavailable').hidden = false
       }
     }
     image.hidden = false
-    image.style.aspectRatio = '1'
+    const thumbnail = photoFocus?.thumbnail
+    if (thumbnail) {
+      thumbnail.alt = ''
+      print.prepend(thumbnail)
+      image.style.opacity = '0'
+    }
     element('#unavailable').hidden = true
     image.onerror = loadVariant
     image.onload = () => {
-      if (image.naturalWidth && image.naturalHeight) image.style.aspectRatio = `${image.naturalWidth} / ${image.naturalHeight}`
+      if (!thumbnail || signal.aborted) return
+      image.onload = null
+      const reveal = () => {
+        image.style.opacity = '1'
+        thumbnail.remove()
+      }
+      if (motion.matches) reveal()
+      else gsap.to(image, { opacity: 1, duration: .22, onComplete: reveal })
     }
     loadVariant()
     signal.addEventListener('abort', () => {
       full.onclick = image.onerror = image.onload = null
+      thumbnail?.remove()
+      gsap.killTweensOf(image)
+      image.style.removeProperty('opacity')
       image.removeAttribute('src')
     }, { once: true })
     if (memory.type === 'live-photo') {
@@ -320,78 +302,30 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     image.alt = memory.title
     element('#title').textContent = memory.title
     element('#note').textContent = memory.note
+    viewerCopy.scrollTop = 0
     const date = element<HTMLTimeElement>('time')
     date.dateTime = memory.date
     date.textContent = new Date(memory.date).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })
     element('#count').textContent = `${navigation.photo! + 1} / ${navigation.photos.length}`
-    if (firstOpen) {
-      open(viewer)
-      animateViewerOpen()
-    } else if (!motion.matches) {
-      viewerMotion?.kill()
-      viewerMotion = gsap.timeline()
-        .fromTo(image, { opacity: .2, x: 18, rotation: 2 }, {
-          opacity: 1, x: 0, rotation: 0, duration: .32, ease: 'power2.out', overwrite: true,
-        })
-        .fromTo(viewerCopy, { opacity: 0, y: 10 }, {
-          opacity: 1, y: 0, duration: .22, ease: 'power2.out', overwrite: true,
-        }, .08)
-      viewerCopy.dataset.entered = 'true'
-    } else {
-      viewerCopy.dataset.entered = 'true'
-    }
-  }
-  function animateViewerOpen() {
-    const focus = photoFocus
-    viewer.dataset.viewerState = 'opening'
-    if (!focus) {
-      if (motion.matches) {
-        viewerCopy.dataset.entered = 'true'
-        viewer.dataset.viewerState = 'open'
-        return
-      }
-      viewerMotion?.kill()
-      viewerMotion = gsap.timeline({
-        onComplete: () => {
-          viewer.dataset.viewerState = 'open'
-          viewerCopy.dataset.entered = 'true'
-        },
-      })
-        .fromTo(image, { opacity: 0, scale: .94, y: 10 }, {
-          opacity: 1, scale: 1, y: 0, duration: .34, ease: 'power2.out',
-        })
-        .fromTo(viewerCopy, { opacity: 0, y: 14 }, {
-          opacity: 1, y: 0, duration: .28, ease: 'power2.out',
-        }, .12)
-      return
-    }
-    const target = image.getBoundingClientRect()
-    const x = focus.left + focus.width / 2 - target.left - target.width / 2
-    const y = focus.top + focus.height / 2 - target.top - target.height / 2
-    const scale = Math.max(.08, Math.min(focus.width / Math.max(1, target.width), focus.height / Math.max(1, target.height)))
-    if (motion.matches) {
-      focus.update(1)
-      viewerCopy.dataset.entered = 'true'
-      viewer.dataset.viewerState = 'open'
-      return
-    }
+    if (firstOpen) open(viewer)
     viewerMotion?.kill()
-    viewerMotion = gsap.timeline({
-      paused: true,
-      onUpdate: () => focus.update(viewerMotion?.progress() ?? 0),
-      onComplete: () => {
-        viewer.dataset.viewerState = 'open'
-        viewerCopy.dataset.entered = 'true'
-      },
-    }).fromTo(image, {
-      x, y, scale, rotation: focus.rotation, opacity: 0,
-    }, {
-      x: 0, y: 0, scale: 1, rotation: 0, opacity: 1,
-      duration: .48, ease: 'power3.out',
-    }, 0).fromTo(viewerCopy, { opacity: 0, y: 14 }, {
-      opacity: 1, y: 0, duration: .28, ease: 'power2.out',
-    }, .16)
-    viewerMotion.play()
+    const finish = () => {
+      viewer.dataset.viewerState = 'open'
+      viewerCopy.dataset.entered = 'true'
+    }
+    if (motion.matches) return finish()
+    viewer.dataset.viewerState = firstOpen ? 'opening' : 'switching'
+    delete viewerCopy.dataset.entered
+    const start = firstOpen ? cardTransform() : { opacity: .25, x: direction * 30, rotation: direction * 3 }
+    viewerMotion = gsap.timeline({ onComplete: finish })
+      .fromTo(print, start, {
+        x: 0, y: 0, scale: 1, rotation: -3, opacity: 1,
+        duration: firstOpen ? .55 : .32, ease: 'power2.inOut',
+      }, 0)
+      .to(focusProgress, { value: 1, duration: firstOpen ? .45 : .1, onUpdate: () => photoFocus?.update(focusProgress.value) }, 0)
+      .fromTo(viewerCopy, { opacity: 0, y: 12 }, {
+        opacity: 1, y: 0, duration: .24, ease: 'power2.out',
+      }, firstOpen ? .27 : .1)
   }
   element('#previous').onclick = () => openMemory(navigation.photo! - 1)
   element('#next').onclick = () => openMemory(navigation.photo! + 1)

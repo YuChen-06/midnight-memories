@@ -27,11 +27,8 @@ interface Events {
 }
 
 export interface PhotoFocus {
-  left: number
-  top: number
-  width: number
-  height: number
-  rotation: number
+  project: () => { center: Vector2, width: number, height: number, rotation: number }
+  thumbnail?: HTMLImageElement
   update: (progress: number) => void
   release: () => void
 }
@@ -91,6 +88,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   const pointerVelocityTarget = new Vector3()
   const pointerVelocityValue = new Vector3()
   const pointerPlane = new Plane()
+  const previousTarget = new Vector3()
   const intersections: Intersection<Mesh>[] = []
   const down = new Vector2()
   let pointerId: number | undefined
@@ -108,10 +106,15 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   let last = 0
   let time = 0
 
+  function setRay(event: PointerEvent) {
+    const rect = canvas.getBoundingClientRect()
+    pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2)
+    ray.setFromCamera(pointer, camera)
+  }
+
   function pick(event: PointerEvent) {
     if (modal || lost) return
-    pointer.set(event.clientX / canvas.clientWidth * 2 - 1, 1 - event.clientY / canvas.clientHeight * 2)
-    ray.setFromCamera(pointer, camera)
+    setRay(event)
     intersections.length = 0
     if (collection.group || collection.transition) {
       ray.intersectObjects(ornaments.markers, false, intersections)
@@ -126,18 +129,30 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     pointerStrengthTarget = !reduced && !modal && pointerInside ? hovered ? 1.15 : .68 : 0
   }
 
-  function trackPointer(event: PointerEvent) {
+  function resetPointer() {
+    pointerInside = false
+    pointerSampleTime = 0
+    pointerStrengthValue = pointerStrengthTarget = 0
+    pointerVelocityTarget.set(0, 0, 0)
+    pointerVelocityValue.set(0, 0, 0)
+    pointerId = undefined
+    hover()
+  }
+
+  function trackPointer(event: PointerEvent, hit?: Mesh) {
     if (modal || lost || reduced) return
-    pointer.set(event.clientX / canvas.clientWidth * 2 - 1, 1 - event.clientY / canvas.clientHeight * 2)
-    ray.setFromCamera(pointer, camera)
+    if (event.buttons) setRay(event)
     camera.getWorldDirection(pointerNormal)
     pointerPlane.setFromNormalAndCoplanarPoint(pointerNormal, scene.position)
-    const previous = pointerTarget.clone()
+    previousTarget.copy(pointerTarget)
     pointerInside = !!ray.ray.intersectPlane(pointerPlane, pointerTarget)
     if (pointerInside) {
       const sampleTime = event.timeStamp || performance.now()
       const elapsed = Math.max(16, sampleTime - pointerSampleTime)
-      pointerVelocityTarget.copy(pointerTarget).sub(previous).multiplyScalar(80 / elapsed)
+      if (hit?.userData.anchor) pointerTarget.copy(hit.userData.anchor)
+      else if (hit?.userData.group) pointerTarget.copy(hit.position)
+      if (!pointerSampleTime) pointerPosition.copy(pointerTarget)
+      pointerVelocityTarget.copy(pointerTarget).sub(previousTarget).multiplyScalar(pointerSampleTime ? 80 / elapsed : 0)
       if (pointerVelocityTarget.length() > 1.5) pointerVelocityTarget.setLength(1.5)
       pointerSampleTime = sampleTime
     }
@@ -170,23 +185,21 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     down.set(event.clientX, event.clientY)
   }, options)
   canvas.addEventListener('pointermove', event => {
-    trackPointer(event)
+    const hit = event.buttons ? undefined : pick(event)
+    trackPointer(event, hit)
     if (event.buttons) {
       if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > 5) pointerId = undefined
       return
     }
-    hover(pick(event), event)
+    hover(hit, event)
   }, options)
   canvas.addEventListener('pointerleave', () => {
     pointerInside = false
+    pointerSampleTime = 0
     syncPointerStrength()
     hover()
   }, options)
-  canvas.addEventListener('pointercancel', () => {
-    pointerId = undefined
-    pointerInside = false
-    syncPointerStrength()
-  }, options)
+  canvas.addEventListener('pointercancel', resetPointer, options)
   canvas.addEventListener('pointerup', event => {
     if (event.pointerId !== pointerId) return
     pointerId = undefined
@@ -256,7 +269,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     ribbon.mesh.material.uniforms.pointerStrength.value = pointerStrengthValue
     star.quaternion.copy(camera.quaternion)
     const { group: mounted, decoration } = collection
-    ornaments.update(camera, time, hovered, mounted, reduced)
+    ornaments.update(camera, time, hovered, mounted, reduced, delta)
     letter?.update(camera, time, hovered === letter.hit, intro.ornaments * decoration.amount)
     if (decoration.amount > 0) {
       for (let index = 0; index < hangers.length; index++) {
@@ -282,6 +295,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault()
     lost = true
+    resetPointer()
     syncLoop()
     events.lost(true)
   }, options)
@@ -304,7 +318,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       reduced = reduce
       controls.enableDamping = !reduced
       if (reduce) collection.transition?.progress(1)
-      if (reduce) pointerVelocityTarget.set(0, 0, 0)
+      if (reduce) resetPointer()
       syncPointerStrength()
     },
     setModal(open: boolean) {
@@ -313,7 +327,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       if (open) lockCamera()
       else controls.enabled = !collection.group && !collection.transition
       collection.transition?.paused(open)
-      if (open) pointerVelocityTarget.set(0, 0, 0)
+      if (open) resetPointer()
       syncPointerStrength()
       idle()
     },
@@ -331,65 +345,40 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       }
     },
     focusPhoto(memory: Memory): PhotoFocus | undefined {
-      if (!collection.group || collection.transition || lost) return
-      const frame = collection.cards.find(card => card.userData.memory?.id === memory.id)
+      if (collection.transition || lost) return
+      const frame = collection.group
+        ? collection.cards.find(card => card.userData.memory?.id === memory.id)
+        : ornaments.find(memory)
       if (!frame) return
-      const corners = [
-        new Vector3(-.5, -.5, 0),
-        new Vector3(.5, -.5, 0),
-        new Vector3(.5, .5, 0),
-        new Vector3(-.5, .5, 0),
-      ]
-      const projected = corners.map(corner => {
-        const point = frame.localToWorld(corner)
-        point.project(camera)
-        return point
-      })
-      const bounds = projected.reduce((result, point) => ({
-        left: Math.min(result.left, point.x),
-        right: Math.max(result.right, point.x),
-        top: Math.min(result.top, point.y),
-        bottom: Math.max(result.bottom, point.y),
-      }), { left: 1, right: -1, top: 1, bottom: -1 })
-      const rect = canvas.getBoundingClientRect()
-      const left = rect.left + (bounds.left + 1) * .5 * rect.width
-      const right = rect.left + (bounds.right + 1) * .5 * rect.width
-      const top = rect.top + (1 - bounds.bottom) * .5 * rect.height
-      const bottom = rect.top + (1 - bounds.top) * .5 * rect.height
-      const rotation = Math.atan2(
-        projected[1].y - projected[0].y,
-        projected[1].x - projected[0].x,
-      ) * 180 / Math.PI
-      const position = frame.position.clone()
-      const rotationX = frame.rotation.x
-      const rotationY = frame.rotation.y
-      const rotationZ = frame.rotation.z
-      const scale = frame.scale.clone()
-      let active = true
-      const update = (progress: number) => {
-        if (!active) return
-        const value = MathUtils.clamp(progress, 0, 1)
-        frame.visible = value < .92
-        frame.position.copy(position)
-        frame.position.z += value * .82
-        frame.scale.copy(scale).multiplyScalar(1 + value * .12)
-        frame.rotation.z = MathUtils.lerp(rotationZ, 0, value)
+      const project = () => {
+        const rect = canvas.getBoundingClientRect()
+        camera.updateMatrixWorld()
+        const [topLeft, topRight, bottomRight, bottomLeft] = [
+          [-.5, .5], [.5, .5], [.5, -.5], [-.5, -.5],
+        ].map(([horizontal, vertical]) => {
+          const point = frame.localToWorld(new Vector3(horizontal, vertical, 0)).project(camera)
+          return new Vector2(rect.left + (1 + point.x) * rect.width / 2, rect.top + (1 - point.y) * rect.height / 2)
+        })
+        return {
+          width: topLeft.distanceTo(topRight),
+          height: topLeft.distanceTo(bottomLeft),
+          rotation: MathUtils.radToDeg(Math.atan2(topRight.y - topLeft.y, topRight.x - topLeft.x)),
+          center: topLeft.add(topRight).add(bottomRight).add(bottomLeft).multiplyScalar(.25),
+        }
       }
-      const release = () => {
-        active = false
-        frame.visible = true
-        frame.position.copy(position)
-        frame.rotation.set(rotationX, rotationY, rotationZ)
-        frame.scale.copy(scale)
+      const zoom = camera.zoom
+      const thumbnail = ornaments.preview(memory)
+      frame.visible = false
+      function update(progress: number) {
+        camera.zoom = zoom * (1 + progress * .035)
+        camera.updateProjectionMatrix()
       }
       return {
-        left,
-        top,
-        width: Math.max(1, right - left),
-        height: Math.max(1, bottom - top),
-        rotation,
-        update,
-        release,
+        project, thumbnail, update,
+        release() {
+          frame.visible = true
+          update(0)
+        },
       }
     },
     dispose() {

@@ -162,36 +162,46 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
 #instructions p + p { margin-top: 14px }
 #viewer[open] {
   width: min(980px, 90vw, 155vh);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  overflow: visible;
   display: grid;
-  grid-template-columns: 1.24fr 1fr;
+  grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
   align-items: center;
   gap: 6%;
 }
-#viewer::backdrop {
-  opacity: 0;
-  background: #01061200;
-  backdrop-filter: blur(0);
-  transition: opacity .34s ease, background .34s ease, backdrop-filter .34s ease;
+#viewer::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(125deg, #102740, #071323 67%);
+  border: 1px solid var(--line);
+  border-radius: inherit;
+  box-shadow: 0 30px 100px #0008;
 }
-#viewer[data-viewer-state="opening"]::backdrop,
-#viewer[data-viewer-state="open"]::backdrop,
-#viewer[data-viewer-state="closing"]::backdrop {
-  opacity: 1;
-  background: #010612ac;
-  backdrop-filter: blur(9px);
+#viewer::backdrop, #viewer::before, #viewer .paging { transition: opacity .32s ease }
+#viewer[data-viewer-state=closing]::backdrop, #viewer[data-viewer-state=closing]::before,
+#viewer[data-viewer-state=closing] .paging { opacity: 0 }
+@starting-style {
+  #viewer[open]::backdrop, #viewer[open]::before, #viewer[open] .paging { opacity: 0 }
 }
-#viewer-copy { will-change: opacity, transform }
+#viewer article { overflow-wrap: anywhere }
+#viewer-copy { max-height: 55dvh; overflow: auto }
 .print {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding: 3% 3% 10%;
   background: #fff9ed;
   transform: rotate(-3deg);
   box-shadow: 0 10px 25px #0006;
 }
-#photo { display: block; width: 100%; height: auto; min-height: 1px; aspect-ratio: 1; background: #122239; object-fit: contain; will-change: opacity, transform }
-#unavailable { display: grid; place-items: center; width: 100%; aspect-ratio: 1; background: #122239 }
+.print > * { grid-area: 1 / 1; width: 100%; min-width: 0; aspect-ratio: 1; background: #122239; object-fit: contain }
+#unavailable { display: grid; place-items: center }
 #full { margin-top: 14px; color: var(--gold); padding: 6px 0 }
-#live { position: absolute; inset: 3% 3% auto; aspect-ratio: 1 }
+#live { position: relative; background: transparent }
 #live video { width: 100%; height: 100%; object-fit: contain; background: #122239 }
 #live button { position: absolute; bottom: 12px; left: 12px; border-radius: 20px; background: var(--glass); padding: 8px 14px }
 .paging { gap: 17px; margin-top: 36px; font-size: 13px; font-variant-numeric: tabular-nums }
@@ -208,9 +218,10 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
   #memories { bottom: 0 }
   .hints { display: none }
   #group-title { font-size: 11px }
-  #viewer[open] { grid-template-columns: 1fr; gap: 28px }
+  #viewer[open] { grid-template-columns: minmax(0, 1fr); gap: 28px; overflow: auto }
+  #viewer-copy { max-height: none }
   .print { width: min(90%, 36vh); margin: auto }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::after { transition: none !important }
+  *, *::before, *::after, *::backdrop { transition: none !important }
 }

@@ -128,12 +128,41 @@ test('Pages production build in Chromium', async context => {
     assert.equal(await page.locator('#viewer-copy').getAttribute('data-entered'), null)
     await page.waitForFunction(() => document.querySelector('#viewer')?.getAttribute('data-viewer-state') === 'open')
     assert.equal(await page.locator('#viewer-copy').getAttribute('data-entered'), 'true')
-    assert.notEqual(await page.locator('#photo').evaluate(image => image.style.transform), '')
+    assert.notEqual(await page.locator('.print').evaluate(print => print.style.transform), '')
     await button('Next memory').click()
     await page.waitForFunction(() => document.querySelector('#viewer-copy')?.getAttribute('data-entered') === 'true')
     await button('Close memory').click()
     await viewer.waitFor({ state: 'hidden' })
     assert.equal(await page.evaluate(() => document.activeElement.id), 'open')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await button('Resume motion').waitFor()
+    await button('Back to tree').click()
+    await frame()
+    await page.mouse.move(861, 270)
+    await page.getByRole('tooltip', { name: 'The Porch Light' }).waitFor()
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await button('Pause motion').waitFor()
+    await page.evaluate(() => {
+      document.addEventListener('pointerup', () => {
+        const bounds = document.querySelector('.print').getBoundingClientRect()
+        window.firstPrint = [bounds.left + bounds.width / 2, bounds.top + bounds.height / 2, bounds.width]
+      }, { once: true })
+    })
+    await page.mouse.click(861, 270)
+    const initial = await page.evaluate(() => window.firstPrint)
+    assert.ok(Math.abs(initial[0] - 861) < 65 && Math.abs(initial[1] - 270) < 65 && initial[2] < 140, initial.join(', '))
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowLeft')
+    await page.waitForSelector('#viewer[data-viewer-state=open]')
+    try {
+      await page.setViewportSize({ width: 1280, height: 820 })
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('ArrowRight')
+      await viewer.waitFor({ state: 'hidden' })
+    } finally {
+      await page.setViewportSize({ width: 1440, height: 900 })
+    }
+    assert.equal(await page.evaluate(() => document.activeElement.localName), 'canvas')
   })
 
   await context.test('letter loads on demand, skips and closes during an interrupted reveal', async () => {

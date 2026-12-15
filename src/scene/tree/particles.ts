@@ -105,7 +105,7 @@ export function createParticles(snow = false) {
           pos.xz *= 1.0 + 0.012 * sin(time + pos.y) + force * 0.14;
           pos += pointerDirection * pointerInfluence * .11;
           pos.y += wave * 0.028 + 0.48 * force;
-          brightness += 1.8 * force + pointerInfluence * 1.15 + wakeInfluence * 1.55;
+          brightness += 1.8 * force + pointerInfluence * .8 + wakeInfluence * 1.6 * step(.78, traits.y);
           sparkle = step(0.93, traits.y) * smoothstep(-0.15, 1.0, wave);
         #endif
         vec4 view = modelViewMatrix * vec4(pos,1.);
@@ -117,6 +117,7 @@ export function createParticles(snow = false) {
         #else
           float depth = smoothstep(-1.3, 1.05, view.z - modelViewMatrix[3].z);
           light = color * brightness * mix(vec3(.21, .24, .32), vec3(1.2), depth);
+          light += vec3(1.4, .78, .24) * sparkle * smoothstep(.65, 1.1, pointerInfluence);
           gl_PointSize *= 1.0 + sparkle * 1.55 + pointerInfluence * .42 + wakeInfluence * .28;
         #endif
       }`,

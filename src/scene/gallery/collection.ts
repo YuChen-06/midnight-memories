@@ -98,6 +98,7 @@ export function createCollection(
       frame.scale.set(width, width * 1.17, width)
       frame.rotation.set(0, -ratio * .28, MathUtils.lerp(-.48, ratio * .1, move))
     }
+    arc.updateWorldMatrix(true, true)
   }
 
   function hover(selected: Mesh | undefined, animate: boolean) {
