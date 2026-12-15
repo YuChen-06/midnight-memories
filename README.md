@@ -20,6 +20,7 @@ The public edition uses fictional content only. Personal photographs, notes, mus
 
 - A seeded 10,000-particle Christmas tree with a star, snowfall, lake and ambient lights.
 - A satin golden ribbon carrying photo ornaments and five discoverable memory markers.
+- A tree-to-viewer photo focus transition with pointer-field and ornament hover feedback.
 - A compact Memories index for keyboard access and WebGL fallback.
 - A cinematic entrance that ignores accidental input and honors reduced motion.
 - An invite letter with a hanging envelope, wax seal and staged paper reveal.
@@ -30,7 +31,7 @@ The public edition uses fictional content only. Personal photographs, notes, mus
 | --- | --- |
 | Explore | Drag to orbit and scroll to zoom. The pause control stops idle motion. |
 | Open a collection | Hover a gold marker for its name. Select it to unfold the memories. Select another marker to switch or select the active marker again to return to the tree. |
-| Read a memory | Select a settled photo. Use ← and → or the previous and next controls to browse the collection. Escape closes one layer. |
+| Read a memory | Select a settled photo. It grows from the tree into the viewer. Use ← and → or the previous and next controls to browse the collection. Escape closes one layer. |
 | Open Memories | Tab to **Memories**, press Enter and move through the index with the keyboard. |
 | Read the invitation | Select the hanging envelope or choose **Open invitation** from Memories. Skip the unfolding or close the letter at any time. |
 | Listen | Open the music control and choose Play. Seek, adjust volume, mute, repeat or collapse the player. |
@@ -173,9 +174,10 @@ The Soft PIN delays loading the manifest and scene. Visitors can still inspect f
 - M1 and M1.5 complete with the interactive tree and polished transitions.
 - M2 and M2.1 complete with public release checks and isolated deployment preparation.
 - M3 and M3.1 complete with letter, music, Soft PIN, Personal builds and immersive art direction.
-- M3.2 covers local media intake, content authoring and production readiness.
+- M3.2 is complete with local media intake, file-based content authoring and production-readiness checks.
+- M3.3 focuses on photo focus transitions, pointer-field feedback and ornament art direction.
 - M4 covers mobile validation and Apple Live Photo compatibility.
-- M5 keeps advanced gestures optional.
+- M5 remains optional hand-control research with explicit camera permission and mouse/keyboard parity.
 
 Read [the product requirements](docs/PRD.md), [the architecture](docs/ARCHITECTURE.md), [the references](docs/REFERENCES.md), [the roadmap](docs/ROADMAP.md) and [the deployment guide](deploy/README.md).
 

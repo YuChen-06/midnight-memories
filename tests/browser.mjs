@@ -117,6 +117,25 @@ test('Pages production build in Chromium', async context => {
     assert.equal(await page.evaluate(() => document.activeElement.id), 'memories')
   })
 
+  await context.test('viewer uses a staged image and notes transition', async () => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.reload()
+    await ready()
+    await choose('First Snow')
+    await button('Open photo').click()
+    await viewer.waitFor()
+    assert.equal(await viewer.getAttribute('data-viewer-state'), 'opening')
+    assert.equal(await page.locator('#viewer-copy').getAttribute('data-entered'), null)
+    await page.waitForFunction(() => document.querySelector('#viewer')?.getAttribute('data-viewer-state') === 'open')
+    assert.equal(await page.locator('#viewer-copy').getAttribute('data-entered'), 'true')
+    assert.notEqual(await page.locator('#photo').evaluate(image => image.style.transform), '')
+    await button('Next memory').click()
+    await page.waitForFunction(() => document.querySelector('#viewer-copy')?.getAttribute('data-entered') === 'true')
+    await button('Close memory').click()
+    await viewer.waitFor({ state: 'hidden' })
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'open')
+  })
+
   await context.test('letter loads on demand, skips and closes during an interrupted reveal', async () => {
     assert.ok(![...requests].some(path => /Letter-|MusicPlayer-|SoftAccessGate-|\.mp3/.test(path)))
     const invitation = page.locator('#invitation')

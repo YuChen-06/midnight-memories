@@ -6,7 +6,7 @@
 - `src/app/App.ts` connects the DOM and native dialogs to navigation. Labels and notes use text nodes. Icon markup uses a fixed set of paths.
 - `src/app/Intro.ts` coordinates reveal uniforms, ribbon draw range, star scale and DOM opacity. The page starts inert. A GSAP ticker seeks the paused timeline using elapsed time so slow frames cannot stretch the input lock through lag smoothing. Completion releases the camera lock and DOM together. Reduced motion and WebGL fallback bypass the sequence. Initialization and thumbnail loading start immediately.
 - `src/app/Navigation.ts` is the authoritative state model. It exposes `tree`, `group-opening`, `group-active`, `group-closing`, `memory-detail`, `letter` and `help` states while `src/scene/gallery/collection.ts` owns one interruptible collection timeline.
-- `src/app/SceneManager.ts` owns one renderer, camera, composer, render loop, OrbitControls and pointer raycaster. UI changes cross this boundary through callbacks and `showGroup`, `setMotion` and `setModal`. Scene code uses offscreen 2D textures for the star and markers.
+- `src/app/SceneManager.ts` owns one renderer, camera, composer, render loop, OrbitControls and pointer raycaster. UI changes cross this boundary through callbacks and `showGroup`, `setMotion`, `setModal` and `focusPhoto`. Scene code uses offscreen 2D textures for the star and markers.
 - `src/config/scene.ts` holds the seed, counts, tree dimensions, idle delay and pixel ratio limit. `src/styles/main.css` styles the DOM independently of bloom.
 
 ## Visual layers
@@ -29,7 +29,21 @@ The thumbnail cache shares one material and one pending request per URL. Feature
 
 The cream envelope hangs from the ribbon by a curved thread and clasp. It shares the raycaster and modal lock. Entering `letter` reserves the dialog even while its code loads. One GSAP context animates camera position, target, seal, flap, paper and text. Temporary folded panels disappear before reading. CSS grain, inline winter artwork and two deferred font faces finish the sheet. Closing cancels the reveal and returns from the current progress. An abort signal clears listeners, restores the saved camera and lets focus return. When opened from a collection, the arc stays paused and the camera stays in place.
 
+### Photo focus lifecycle
+
+`SceneManager.focusPhoto(memory)` finds the mounted collection card by memory ID and projects its four local corners through the active camera. It returns the screen rectangle, screen rotation, a reversible update callback and a release callback. `App` uses that snapshot as the starting transform for the DOM image. The callback brings the card slightly forward, scales it gently and hides it near the end of entry. Closing runs the same state in reverse. Switching photos releases the previous focus before creating one for the new card, so closing always returns to the current story.
+
+The viewer stays a native dialog. It does not create another Three.js object, renderer or gallery dependency. `prefers-reduced-motion` enters the final layout immediately and still releases the focus state. Failed image variants keep the DOM controls available.
+
+### Pointer field
+
+`SceneManager` converts pointer coordinates into a camera-facing world plane. It smooths the position and velocity once per render frame, then writes shared uniforms to the tree particle shader and ribbon shader. The particle vertex shader calculates local influence and a short wake. Ornament hover uses the existing meshes and collection cards. No JavaScript loop mutates the particle buffer. Modal state, reduced motion, pointer leave, context loss and disposal zero the dynamic response.
+
 Music has an independent lifecycle. The first click imports its widget. The singleton audio element has no source until Play. The playback controller ignores stale rejections and releases the source on teardown. The optional gate lives before navigation. A single successful six-digit entry unmounts it and starts concurrent imports of the personal manifest and scene. Reload clears the unlock. There is no session credential.
+
+### Hand-control boundary
+
+`src/features/hand-control/` currently defines only a transport contract and lifecycle POC. The adapter is disabled by default, does not request a camera and is not imported by the main application. Worker messages carry generation IDs so late results cannot reach a newer session. Real MediaPipe inference, model delivery, gesture calibration and camera UI remain future work.
 
 The renderer caps DPR at 1.6, updates projection and postprocessing on resize, and suspends its loop while hidden or context-lost. Three.js handles context restoration, then the application resizes and resumes. Reduced motion starts with idle animation and damping disabled. The scene disposal path releases listeners, controls, passes, geometries, materials, instances and textures.
 
@@ -41,21 +55,21 @@ Default, `demo` and `pages` emit the same relative public tree to `dist/`. Brows
 
 Cloudflare Static Assets serves the primary site. The personal and sample Workers invoke `deploy/missing.js` only on misses, preventing immutable 404 responses under `/versioned/`. There are no deep links. The VPS backup verifies the same personal output by SHA-256 and switches `current` atomically. See [deployment](../deploy/README.md).
 
-`npm run build` reports raw and gzip sizes. M3.1 with Vite 8.4.2 measured the following decimal kB for the public build.
+`npm run build` reports raw and gzip sizes. M3.3 with Vite 8.4.2 measured the following decimal kB for the public build.
 
 | File | Raw | gzip |
 | --- | ---: | ---: |
-| Application and GSAP | 151.00 | 53.30 |
-| Three core | 231.35 | 62.41 |
-| Three renderer | 352.40 | 84.27 |
-| CSS | 6.35 | 2.42 |
-| Deferred letter JS | 4.73 | 1.90 |
+| Application and GSAP | 157.39 | 55.09 |
+| Three core | 232.11 | 62.62 |
+| Three renderer | 352.37 | 84.30 |
+| CSS | 6.93 | 2.54 |
+| Deferred letter JS | 4.73 | 1.89 |
 | Deferred letter CSS | 5.88 | 2.38 |
 | Deferred music JS | 4.76 | 1.89 |
 | Deferred music CSS | 2.66 | 1.11 |
 | Deferred Motion Photo JS | 0.60 | 0.35 |
 
-The demo keeps all three core JS chunks critical and omits the gate module. Vite groups the two Three modules with Rolldown `codeSplitting`. Native dynamic imports fetch optional UI and associated CSS. In `build:sample` the entry and gate JS measured 6.37 and 2.94 kB raw, 2.75 and 1.39 kB gzip. The manifest and scene load after unlock. Asset and manifest sizes vary by content.
+The demo keeps all three core JS chunks critical and omits the gate module. Vite groups the two Three modules with Rolldown `codeSplitting`. Native dynamic imports fetch optional UI and associated CSS. In `build:sample` the entry and gate JS measured 6.35 and 2.94 kB raw, 2.75 and 1.38 kB gzip. The manifest and scene load after unlock. Asset and manifest sizes vary by content.
 
 Workers uses `public/_headers` for HTML, mutable media and future JSON manifests. The build appends exact paths for the hashed JS, CSS and fonts. A missing file cannot inherit an immutable wildcard. After a deployment, `vite:preloadError` allows one reload per entry URL in a tab. A repeated failure or unavailable session storage leaves the error visible. This guard requires the entry script to have loaded.
 

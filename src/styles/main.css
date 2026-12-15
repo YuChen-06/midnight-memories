@@ -167,6 +167,20 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
   align-items: center;
   gap: 6%;
 }
+#viewer::backdrop {
+  opacity: 0;
+  background: #01061200;
+  backdrop-filter: blur(0);
+  transition: opacity .34s ease, background .34s ease, backdrop-filter .34s ease;
+}
+#viewer[data-viewer-state="opening"]::backdrop,
+#viewer[data-viewer-state="open"]::backdrop,
+#viewer[data-viewer-state="closing"]::backdrop {
+  opacity: 1;
+  background: #010612ac;
+  backdrop-filter: blur(9px);
+}
+#viewer-copy { will-change: opacity, transform }
 .print {
   position: relative;
   padding: 3% 3% 10%;
@@ -174,7 +188,8 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
   transform: rotate(-3deg);
   box-shadow: 0 10px 25px #0006;
 }
-#photo, #unavailable { display: grid; place-items: center; width: 100%; aspect-ratio: 1; background: #122239; object-fit: contain }
+#photo { display: block; width: 100%; height: auto; min-height: 1px; aspect-ratio: 1; background: #122239; object-fit: contain; will-change: opacity, transform }
+#unavailable { display: grid; place-items: center; width: 100%; aspect-ratio: 1; background: #122239 }
 #full { margin-top: 14px; color: var(--gold); padding: 6px 0 }
 #live { position: absolute; inset: 3% 3% auto; aspect-ratio: 1 }
 #live video { width: 100%; height: 100%; object-fit: contain; background: #122239 }

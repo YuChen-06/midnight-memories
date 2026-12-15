@@ -6,7 +6,7 @@ The local milestone covers the particle tree, star, ribbon, ornaments, grouped b
 
 ## M1.5 — Polish · complete
 
-- Add the cinematic entrance and reduced-motion path. M3.1 revises the original skip behavior.
+- Add the cinematic entrance and reduced-motion path. Normal motion blocks input until the reveal completes. Reduced motion enters immediately.
 - Keep collection controls as memory categories with toggle, direct switching, Back to tree and Escape behavior.
 - Keep one WebGL renderer and one interruptible GSAP collection timeline.
 - Verify Pages subpath assets, browser interaction coverage and media loading behavior.
@@ -39,7 +39,7 @@ The local milestone covers the particle tree, star, ribbon, ornaments, grouped b
 - Share runtime startup and a single development command. Verify the same synthetic artifact at both hosting paths and isolate gated builds.
 - Refresh both READMEs, screenshots, motion preview and pinned study notes.
 
-## M3.2 — Real personal content · in progress
+## M3.2 — Real personal content · complete
 
 - M3.2.1 adds local media preparation, content-hashed image variants, Manifest drafts and media validation.
 - M3.2.2 keeps authoring file-based through the ignored Manifest and experience configuration, with a local check command.
@@ -47,10 +47,17 @@ The local milestone covers the particle tree, star, ribbon, ornaments, grouped b
 - Real photos, real notes, invitation text and authorized music remain operator-supplied inputs.
 - Keep real content out of the public Demo, GitHub Pages artifact and synthetic previews.
 
+## M3.3 — Interaction and art direction · complete
+
+- Completed the tree-to-viewer focus transition with projected card geometry, staged image entry, delayed notes and current-card restoration.
+- Completed restrained pointer-field, particle-wake, ribbon highlight and ornament-hover feedback through the existing renderer and shader path.
+- Refined photo-to-ribbon attachment with explicit cords, clasps, depth separation and reduced-motion handling without adding a second renderer.
+- Kept the compact Memories index and non-interruptible entrance. Browser coverage validates reduced motion, keyboard parity and WebGL fallback.
+
 ## M4 — Mobile and Live Photo compatibility
 
 Test real touch devices, small screens, Safari, high-DPI GPUs and supported MOV codecs. Evaluate Apple LivePhotosKit JS and still-frame synchronization. Keep the static fallback.
 
-## M5 — Optional advanced interaction
+## M5 — Optional advanced interaction · research
 
-Evaluate opt-in gesture control with explicit permission, local processing and keyboard parity. Explore particle scatter and hidden surprises. Keep camera access disabled in current releases. Review licensing separately.
+Evaluate opt-in hand control with explicit camera permission, local processing, a worker-isolated detector and keyboard/mouse parity. Keep camera access disabled in current releases. Do not make hand control part of the primary visit. Review model delivery and licensing before implementation.

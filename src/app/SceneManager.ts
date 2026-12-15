@@ -1,6 +1,7 @@
 import {
-  DirectionalLight, HemisphereLight, InstancedMesh, Mesh, PerspectiveCamera, Points, Raycaster,
-  MathUtils, Scene, Sprite, SRGBColorSpace, TextureLoader, Vector2, WebGLRenderer, type Intersection,
+  DirectionalLight, HemisphereLight, InstancedMesh, MathUtils, Mesh, PerspectiveCamera, Plane, Points,
+  Raycaster, Scene, Sprite, SRGBColorSpace, TextureLoader, Vector2, Vector3, WebGLRenderer,
+  type Intersection,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
@@ -23,6 +24,16 @@ interface Events {
   letter?: () => void
   hover: (title?: string, event?: PointerEvent) => void
   lost: (lost: boolean) => void
+}
+
+export interface PhotoFocus {
+  left: number
+  top: number
+  width: number
+  height: number
+  rotation: number
+  update: (progress: number) => void
+  release: () => void
 }
 
 export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Events) {
@@ -60,7 +71,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     ornaments.root.add(letter.root)
     ornaments.hits.push(letter.hit)
   }
-  const { origin, pulse } = tree.material.uniforms
+  const { origin, pointer: pointerField, pointerStrength, pointerVelocity, pulse } = tree.material.uniforms
   const collection = createCollection(camera, ornaments, pulse, origin.value)
   const intro = { sky: 1, gather: 1, star: 1, ribbon: 1, ornaments: 1 }
   scene.add(camera, light, new HemisphereLight(0xfff2e0, 0xff9332, 1.4),
@@ -74,6 +85,12 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   const options = { signal: listeners.signal }
   const ray = new Raycaster()
   const pointer = new Vector2()
+  const pointerNormal = new Vector3()
+  const pointerTarget = new Vector3()
+  const pointerPosition = new Vector3()
+  const pointerVelocityTarget = new Vector3()
+  const pointerVelocityValue = new Vector3()
+  const pointerPlane = new Plane()
   const intersections: Intersection<Mesh>[] = []
   const down = new Vector2()
   let pointerId: number | undefined
@@ -83,6 +100,10 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   let interacting = false
   let modal = false
   let lost = false
+  let pointerInside = false
+  let pointerStrengthValue = 0
+  let pointerStrengthTarget = 0
+  let pointerSampleTime = 0
   let resumeAt = 0
   let last = 0
   let time = 0
@@ -101,11 +122,34 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     return badge?.object ?? intersections.find(hit => hit.object === letter?.hit || hit.object.userData.memory)?.object
   }
 
+  function syncPointerStrength() {
+    pointerStrengthTarget = !reduced && !modal && pointerInside ? hovered ? 1.15 : .68 : 0
+  }
+
+  function trackPointer(event: PointerEvent) {
+    if (modal || lost || reduced) return
+    pointer.set(event.clientX / canvas.clientWidth * 2 - 1, 1 - event.clientY / canvas.clientHeight * 2)
+    ray.setFromCamera(pointer, camera)
+    camera.getWorldDirection(pointerNormal)
+    pointerPlane.setFromNormalAndCoplanarPoint(pointerNormal, scene.position)
+    const previous = pointerTarget.clone()
+    pointerInside = !!ray.ray.intersectPlane(pointerPlane, pointerTarget)
+    if (pointerInside) {
+      const sampleTime = event.timeStamp || performance.now()
+      const elapsed = Math.max(16, sampleTime - pointerSampleTime)
+      pointerVelocityTarget.copy(pointerTarget).sub(previous).multiplyScalar(80 / elapsed)
+      if (pointerVelocityTarget.length() > 1.5) pointerVelocityTarget.setLength(1.5)
+      pointerSampleTime = sampleTime
+    }
+    syncPointerStrength()
+  }
+
   function hover(object?: Mesh, event?: PointerEvent) {
     if (object !== hovered) {
       hovered = object
       canvas.style.cursor = object ? 'pointer' : ''
       if (collection.group) collection.hover(object, !reduced)
+      syncPointerStrength()
     }
     events.hover(object && object === letter?.hit ? 'Open invitation' :
       object?.userData.group?.title ?? object?.userData.memory?.title, event)
@@ -126,14 +170,23 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     down.set(event.clientX, event.clientY)
   }, options)
   canvas.addEventListener('pointermove', event => {
+    trackPointer(event)
     if (event.buttons) {
       if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > 5) pointerId = undefined
       return
     }
     hover(pick(event), event)
   }, options)
-  canvas.addEventListener('pointerleave', () => hover(), options)
-  canvas.addEventListener('pointercancel', () => { pointerId = undefined }, options)
+  canvas.addEventListener('pointerleave', () => {
+    pointerInside = false
+    syncPointerStrength()
+    hover()
+  }, options)
+  canvas.addEventListener('pointercancel', () => {
+    pointerId = undefined
+    pointerInside = false
+    syncPointerStrength()
+  }, options)
   canvas.addEventListener('pointerup', event => {
     if (event.pointerId !== pointerId) return
     pointerId = undefined
@@ -189,11 +242,21 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       controls.autoRotate = !paused && !interacting && !hovered && now > resumeAt
       controls.update(delta)
     }
+    const pointerEase = 1 - Math.exp(-delta * 9)
+    pointerPosition.lerp(pointerTarget, pointerEase)
+    pointerStrengthValue = MathUtils.lerp(pointerStrengthValue, pointerStrengthTarget, pointerEase)
+    pointerVelocityTarget.multiplyScalar(Math.exp(-delta * 10))
+    pointerVelocityValue.lerp(pointerVelocityTarget, 1 - Math.exp(-delta * 14))
+    pointerField.value.copy(pointerPosition)
+    pointerStrength.value = pointerStrengthValue
+    pointerVelocity.value.copy(pointerVelocityValue)
     tree.material.uniforms.time.value = snow.material.uniforms.time.value = time
     ribbon.mesh.material.uniforms.time.value = time
+    ribbon.mesh.material.uniforms.pointer.value.copy(pointerPosition)
+    ribbon.mesh.material.uniforms.pointerStrength.value = pointerStrengthValue
     star.quaternion.copy(camera.quaternion)
     const { group: mounted, decoration } = collection
-    ornaments.update(camera, time, hovered, mounted)
+    ornaments.update(camera, time, hovered, mounted, reduced)
     letter?.update(camera, time, hovered === letter.hit, intro.ornaments * decoration.amount)
     if (decoration.amount > 0) {
       for (let index = 0; index < hangers.length; index++) {
@@ -241,6 +304,8 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       reduced = reduce
       controls.enableDamping = !reduced
       if (reduce) collection.transition?.progress(1)
+      if (reduce) pointerVelocityTarget.set(0, 0, 0)
+      syncPointerStrength()
     },
     setModal(open: boolean) {
       hover()
@@ -248,6 +313,8 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       if (open) lockCamera()
       else controls.enabled = !collection.group && !collection.transition
       collection.transition?.paused(open)
+      if (open) pointerVelocityTarget.set(0, 0, 0)
+      syncPointerStrength()
       idle()
     },
     focusLetter() {
@@ -261,6 +328,68 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
         controls.target.lerpVectors(target, center, progress)
         camera.lookAt(controls.target)
         camera.updateMatrixWorld()
+      }
+    },
+    focusPhoto(memory: Memory): PhotoFocus | undefined {
+      if (!collection.group || collection.transition || lost) return
+      const frame = collection.cards.find(card => card.userData.memory?.id === memory.id)
+      if (!frame) return
+      const corners = [
+        new Vector3(-.5, -.5, 0),
+        new Vector3(.5, -.5, 0),
+        new Vector3(.5, .5, 0),
+        new Vector3(-.5, .5, 0),
+      ]
+      const projected = corners.map(corner => {
+        const point = frame.localToWorld(corner)
+        point.project(camera)
+        return point
+      })
+      const bounds = projected.reduce((result, point) => ({
+        left: Math.min(result.left, point.x),
+        right: Math.max(result.right, point.x),
+        top: Math.min(result.top, point.y),
+        bottom: Math.max(result.bottom, point.y),
+      }), { left: 1, right: -1, top: 1, bottom: -1 })
+      const rect = canvas.getBoundingClientRect()
+      const left = rect.left + (bounds.left + 1) * .5 * rect.width
+      const right = rect.left + (bounds.right + 1) * .5 * rect.width
+      const top = rect.top + (1 - bounds.bottom) * .5 * rect.height
+      const bottom = rect.top + (1 - bounds.top) * .5 * rect.height
+      const rotation = Math.atan2(
+        projected[1].y - projected[0].y,
+        projected[1].x - projected[0].x,
+      ) * 180 / Math.PI
+      const position = frame.position.clone()
+      const rotationX = frame.rotation.x
+      const rotationY = frame.rotation.y
+      const rotationZ = frame.rotation.z
+      const scale = frame.scale.clone()
+      let active = true
+      const update = (progress: number) => {
+        if (!active) return
+        const value = MathUtils.clamp(progress, 0, 1)
+        frame.visible = value < .92
+        frame.position.copy(position)
+        frame.position.z += value * .82
+        frame.scale.copy(scale).multiplyScalar(1 + value * .12)
+        frame.rotation.z = MathUtils.lerp(rotationZ, 0, value)
+      }
+      const release = () => {
+        active = false
+        frame.visible = true
+        frame.position.copy(position)
+        frame.rotation.set(rotationX, rotationY, rotationZ)
+        frame.scale.copy(scale)
+      }
+      return {
+        left,
+        top,
+        width: Math.max(1, right - left),
+        height: Math.max(1, bottom - top),
+        rotation,
+        update,
+        release,
       }
     },
     dispose() {

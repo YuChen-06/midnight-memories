@@ -46,22 +46,29 @@ export function createRibbon() {
   geometry.setIndex(indices)
   const material = new ShaderMaterial({
     side: DoubleSide,
-    uniforms: { time: { value: 0 } },
+    uniforms: {
+      time: { value: 0 },
+      pointer: { value: new Vector3() },
+      pointerRadius: { value: 1.05 },
+      pointerStrength: { value: 0 },
+    },
     vertexShader: `
       varying vec2 coords;
-      varying vec3 point;
+      varying vec3 point, worldPoint;
       varying float facing;
       void main() {
         coords = uv;
         facing = dot(normalize(cameraPosition.xz), normalize(position.xz));
+        worldPoint = position;
         point = (modelViewMatrix * vec4(position, 1.)).xyz;
         gl_Position = projectionMatrix * vec4(point, 1.);
       }`,
     fragmentShader: `
       varying vec2 coords;
-      varying vec3 point;
+      varying vec3 point, worldPoint;
       varying float facing;
-      uniform float time;
+      uniform float time, pointerRadius, pointerStrength;
+      uniform vec3 pointer;
       void main() {
         vec3 normal = normalize(cross(dFdx(point), dFdy(point)));
         vec3 halfway = normalize(normalize(-point) + normalize(vec3(-.5, .8, 1.)));
@@ -71,6 +78,9 @@ export function createRibbon() {
         float sheen = exp(-band * band * 4.) * (.26 + .52 * glint);
         vec3 satin = mix(vec3(.44,.125,.025), vec3(1.,.52,.14), .48 + .21 * fold + .29 * coords.y);
         satin += vec3(1.,.77,.46) * sheen;
+        float localHighlight = pointerStrength *
+          (1.0 - smoothstep(pointerRadius * .28, pointerRadius, distance(worldPoint, pointer)));
+        satin += vec3(1.0, .64, .2) * localHighlight * (.48 + .52 * glint);
         float aa = min(.25, .5 * fwidth(coords.y));
         float edge = smoothstep(.84 - aa, .94 + aa, abs(coords.y));
         vec3 gold = mix(satin, vec3(1.55,1.04,.4) * (.94 + .32 * glint), edge);

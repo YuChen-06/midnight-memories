@@ -18,6 +18,24 @@ The five original scene studies and subsequent M3.1 references are pinned below.
 
 **Adapted code** applies to source reused with modifications. No code from these six M3.1 references was incorporated.
 
+## M3.3 interaction studies
+
+These references informed bounded interaction experiments. None is a runtime dependency and no source was copied.
+
+**Inspired by**
+
+- [Canvas UI](https://github.com/DavidHDev/canvas-ui) informed the pointer influence radius, falloff and reduced-motion bypass used by the existing tree shader.
+- [Timo8848/gesture-Christmas_tree-3d_with_photo](https://github.com/Timo8848/gesture-Christmas_tree-3d_with_photo) informed the optional gesture direction and the rule that camera denial must leave mouse and keyboard usable.
+
+**Studied implementation**
+
+- [Wlarskog/gesture-particles](https://github.com/Wlarskog/gesture-particles) informed the separation between input sampling, gesture state and GPU rendering. The current project stops at a disabled lifecycle POC.
+- [Google MediaPipe](https://developers.google.com/mediapipe) documents the web vision task APIs, including synchronous video detection behavior. A future camera path therefore needs worker isolation or another explicit scheduling boundary.
+
+**Adapted code**
+
+- None. M3.3 keeps the existing Vanilla TypeScript, Three.js and GSAP architecture.
+
 ### Typography
 
 The local [Cormorant Garamond](https://github.com/CatharsisFonts/Cormorant) and [DM Sans](https://github.com/googlefonts/dm-fonts) Latin faces come from the pinned Fontsource 5.3.1 packages. The title uses Cormorant 600, the letter body uses 500 and controls use DM Sans 500. [Caveat](https://github.com/googlefonts/caveat) is the Google Fonts v23 Latin variable WOFF2 used for handwriting. Its [OFL notice](../src/features/letter/Caveat-OFL.txt) ships alongside both Fontsource notices in `font-licenses.txt` in every build. All three use SIL Open Font License 1.1. Chinese text falls back to available system fonts.

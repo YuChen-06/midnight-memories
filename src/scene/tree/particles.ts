@@ -50,6 +50,10 @@ export function createParticles(snow = false) {
     time: { value: 0 },
     scale: { value: 1 },
     origin: { value: new Vector3() },
+    pointer: { value: new Vector3() },
+    pointerVelocity: { value: new Vector3() },
+    pointerRadius: { value: 2.6 },
+    pointerStrength: { value: 0 },
     pulse: { value: 0 },
     reveal: { value: 1 },
   }
@@ -62,8 +66,8 @@ export function createParticles(snow = false) {
     defines: snow ? { SNOW: 1 } : {},
     vertexShader: `
       attribute vec3 traits;
-      uniform float time, scale, pulse, reveal;
-      uniform vec3 origin;
+      uniform float time, scale, pulse, reveal, pointerRadius, pointerStrength;
+      uniform vec3 origin, pointer, pointerVelocity;
       varying vec3 light;
       #ifdef SNOW
         varying float focus;
@@ -89,9 +93,19 @@ export function createParticles(snow = false) {
             brightness *= smoothstep(0.0, 0.22, reveal) * (1.0 - 0.89 * drift);
           }
           float force = pulse * exp(-distance(origin, pos) * 1.35);
+          float pointerDistance = distance(pointer, pos);
+          float pointerInfluence = pointerStrength *
+            (1.0 - smoothstep(pointerRadius * .38, pointerRadius, pointerDistance));
+          vec3 pointerDirection = normalize(pos - pointer + vec3(.0001));
+          float pointerSpeed = min(length(pointerVelocity), 1.5);
+          vec3 wakePosition = pointer - normalize(pointerVelocity + vec3(.0001)) * .48;
+          float wakeInfluence = pointerStrength * pointerSpeed *
+            (1.0 - smoothstep(pointerRadius * .12, pointerRadius * .58,
+              distance(wakePosition, pos)));
           pos.xz *= 1.0 + 0.012 * sin(time + pos.y) + force * 0.14;
+          pos += pointerDirection * pointerInfluence * .11;
           pos.y += wave * 0.028 + 0.48 * force;
-          brightness += 1.8 * force;
+          brightness += 1.8 * force + pointerInfluence * 1.15 + wakeInfluence * 1.55;
           sparkle = step(0.93, traits.y) * smoothstep(-0.15, 1.0, wave);
         #endif
         vec4 view = modelViewMatrix * vec4(pos,1.);
@@ -103,7 +117,7 @@ export function createParticles(snow = false) {
         #else
           float depth = smoothstep(-1.3, 1.05, view.z - modelViewMatrix[3].z);
           light = color * brightness * mix(vec3(.21, .24, .32), vec3(1.2), depth);
-          gl_PointSize *= 1.0 + sparkle * 1.55;
+          gl_PointSize *= 1.0 + sparkle * 1.55 + pointerInfluence * .42 + wakeInfluence * .28;
         #endif
       }`,
     fragmentShader: `

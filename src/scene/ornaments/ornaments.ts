@@ -1,6 +1,6 @@
 import {
-  CanvasTexture, CatmullRomCurve3, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Texture,
-  TubeGeometry, Vector3, type PerspectiveCamera,
+  AdditiveBlending, CanvasTexture, CatmullRomCurve3, CircleGeometry, Group, Mesh, MeshBasicMaterial,
+  PlaneGeometry, SRGBColorSpace, Texture, TubeGeometry, Vector3, type PerspectiveCamera,
 } from 'three'
 import type { Manifest, Memory, MemoryGroup } from '../../content/manifest'
 import { iconPath } from '../../content/icons.ts'
@@ -21,6 +21,7 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
   const plane = new PlaneGeometry()
   const paper = new MeshBasicMaterial({ color: 0xfff9e9 })
   const gold = new MeshBasicMaterial({ color: 0xffcd6d })
+  const glowGeometry = new CircleGeometry(1, 20)
   const textures = new Map<string, Thumbnail>()
   const featured = manifest.memories.filter(memory => memory.featured)
   const retained = new Set(featured.map(memory => memory.thumbnail))
@@ -137,6 +138,9 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
     const offset = hanger.position.clone().setY(0).normalize().multiplyScalar(.82)
     const frame = photo(memory)
     const clasp = new Mesh(plane, gold)
+    const claspGlow = new Mesh(glowGeometry, new MeshBasicMaterial({
+      color: 0xffd27d, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending,
+    }))
     const length = .21 + .16 * (.5 + .5 * Math.cos(index * 4))
     offset.y = -length
     const cord = new CatmullRomCurve3([new Vector3(), offset.clone().multiplyScalar(.54)
@@ -144,19 +148,27 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
     const thread = new Mesh(new TubeGeometry(cord, 12, .007, 5), gold)
     clasp.scale.set(.075, .105, 1)
     clasp.position.z = .035
+    claspGlow.position.set(0, 0, .025)
+    claspGlow.scale.setScalar(.16)
     const pendulum = new Group()
     pendulum.position.copy(offset)
     frame.position.y = -.425
     frame.scale.multiplyScalar(.75)
-    pendulum.add(frame, clasp)
+    pendulum.add(frame, clasp, claspGlow)
     hanger.add(thread, pendulum)
     root.add(hanger)
-    return { hanger, frame, pendulum }
+    return { hanger, frame, pendulum, thread, clasp, claspGlow }
   })
   const direction = new Vector3()
   const hits = [...markers, ...ornaments.map(item => item.frame)]
 
-  function update(camera: PerspectiveCamera, time: number, hovered: Mesh | undefined, active?: MemoryGroup) {
+  function update(
+    camera: PerspectiveCamera,
+    time: number,
+    hovered: Mesh | undefined,
+    active?: MemoryGroup,
+    reduced = false,
+  ) {
     camera.getWorldDirection(direction)
     for (const badge of markers) {
       const selected = active === badge.userData.group
@@ -165,12 +177,20 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
       badge.material.color.setScalar(selected || hovered === badge ? 2.4 : 1)
       badge.material.opacity = active && !selected && hovered !== badge ? .84 : 1
     }
-    ornaments.forEach(({ hanger, frame, pendulum }, index) => {
+    ornaments.forEach(({ hanger, frame, pendulum, thread, clasp, claspGlow }, index) => {
       hanger.visible = !active
       pendulum.quaternion.copy(camera.quaternion)
       pendulum.rotateZ(.17 * Math.cos(2.45 * index) + .036 * Math.sin(time * .73 + index))
       const depth = direction.dot(hanger.position)
-      pendulum.scale.setScalar(frame === hovered ? 1.16 : Math.max(.68, 1 - Math.max(0, depth) * .15))
+      const selected = frame === hovered
+      const focus = selected ? 1 : 0
+      const shimmer = reduced ? 1 : .82 + .18 * Math.sin(time * 2.4 + index)
+      pendulum.scale.setScalar(selected ? 1.16 : Math.max(.68, 1 - Math.max(0, depth) * .15))
+      frame.position.z = focus * .06
+      thread.scale.setScalar(1 + focus * .06)
+      clasp.scale.set(.075 * (1 + focus * .18), .105 * (1 + focus * .18), 1)
+      claspGlow.material.opacity = focus * (.16 + .1 * shimmer)
+      claspGlow.scale.setScalar(.16 + focus * (.08 + .025 * shimmer))
     })
   }
   return { root, photo, markers, hits, update, release, dispose }
