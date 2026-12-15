@@ -17,7 +17,7 @@ The ribbon samples a `CatmullRomCurve3`. Each cross-section has four corners, tw
 
 ## Interaction and resource lifetime
 
-Featured cards interpolate along art-directed curve positions. Each has a gold clasp, cord and swinging frame. A raycast on pointer release resolves the marker or frame. Moving more than five CSS pixels cancels a pick even if the pointer returns to its starting position. Orbiting pauses over a target or during manual input. Idle rotation resumes after 3.5 seconds.
+Featured cards hang from the ribbon. A raycast on release resolves the marker or frame. On a touch miss, the nearest eligible center within 22 CSS pixels can also activate. Movement over five CSS pixels (nine on touch), a second finger or pointer cancellation disarms the tap. Idle rotation resumes after 3.5 seconds. The toolbar bounds constrain the arc, which splits into two rows on narrow portrait screens.
 
 Opening a group locks orbit and interpolates from the saved camera position to a wider view along the same direction. Cards start at the marker's current projection and unfold below the tree. Markers stay pickable during motion. Only settled cards accept clicks. A page holds up to ten, while the viewer navigates the entire group. Leaving the group clears the arc, releases non-featured textures and restores the saved view.
 
@@ -45,9 +45,9 @@ Music has an independent lifecycle. The first click imports its widget. The sing
 
 ### Hand-control boundary
 
-`src/features/hand-control/` defines an opt-in Worker contract. An abort signal isolates each session, detaches callbacks and terminates the worker. The app imports neither the adapter nor a model and requests no camera access.
+`src/features/hand-control/` is isolated from the application. No production UI, camera request, inference model or Worker is shipped. An experimental caller must explain local-only video processing before an explicit start and inject the video provider. The Worker processes one frame at a time. The sender retains only the newest pending frame. Stop, modal entry, backgrounding and errors end the session and stop all tracks. The adapter smooths position, gates by confidence and requires 150 ms of stable pinch with separate engage and release distances. No gesture is wired to a production action.
 
-The optional `tests/hand-worker.mjs` starts a loopback server and runs MediaPipe `detectForVideo()` in a Chrome module Worker. The test harness sends six blank frames, processes the first and newest, and checks for zero hands and clean shutdown. This verifies inference and backpressure on synthetic input. It cannot establish gesture accuracy, camera cleanup or performance on real devices.
+`tests/hand-worker.mjs` runs `detectForVideo()` in a Chrome module Worker over loopback. It checks the first and newest of six blank frames, canvas stream cleanup and model failure. The pinned model weighs 7.82 MB and the test WASM 14.75 MB. Keep both outside the site. Before exposing controls, verify model redistribution rights and measure false triggers, misses, latency and recovery across lighting, distance, hand dominance, occlusion and multiple hands. Retain only aggregate results.
 
 Run the experiment separately with Node 24 and Playwright Chromium or `PLAYWRIGHT_EXECUTABLE_PATH`. The test verifies both downloaded files by SHA-256. Keep the assets outside the repository.
 
@@ -58,7 +58,21 @@ curl -fsSL https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_
 node --test tests/hand-worker.mjs
 ```
 
-The renderer caps DPR at 1.6, updates projection and postprocessing on resize, and suspends its loop while hidden or context-lost. Three.js handles context restoration, then the application resizes and resumes. Reduced motion starts with idle animation and damping disabled. The scene disposal path releases listeners, controls, passes, geometries, materials, instances and textures.
+### Mobile rendering and playback
+
+The renderer caps DPR at 1.6. With a short side of 540 CSS pixels or less it uses at most 1.35, draws 320 snow points and bypasses bloom. The 10,000 tree particles remain. Hidden pages and context loss suspend rendering and collection motion. The index remains usable during loss. Restoring the context resizes the renderer and composer. Reduced motion disables idle animation and damping. Teardown releases listeners, controls, passes, geometries, materials and textures.
+
+Still images remain visible until explicit muted inline playback starts. End, failure, page hiding, navigation and teardown release the source. `photoTime` marks the still within a pair. Seeking to it would skip the beginning. Native playback meets the current still-first requirement without adding a player SDK. Apple-specific synchronization and real MOV codec compatibility remain unverified.
+
+| Platform | Validation boundary |
+| --- | --- |
+| Linux Chrome | Playwright desktop, simulated touch and synthetic media |
+| iOS Safari | Physical device and codecs pending |
+| iOS Chrome | Physical device and codecs pending |
+| macOS Safari | Native playback pending |
+| macOS Chrome | Native playback pending |
+| macOS Firefox | Native playback pending |
+| Android Chrome | Physical device and codecs pending |
 
 ## Build and deployment variants
 
@@ -68,21 +82,7 @@ Default, `demo` and `pages` emit the same relative public tree to `dist/`. Brows
 
 Cloudflare Static Assets serves the primary site. The personal and sample Workers invoke `deploy/missing.js` only on misses, preventing immutable 404 responses under `/versioned/`. There are no deep links. The VPS backup verifies the same personal output by SHA-256 and switches `current` atomically. See [deployment](../deploy/README.md).
 
-`npm run build` reports raw and gzip sizes. M3.3 with Vite 8.4.2 measured the following decimal kB for the public build.
-
-| File | Raw | gzip |
-| --- | ---: | ---: |
-| Application and GSAP | 156.81 | 55.25 |
-| Three core | 232.11 | 62.62 |
-| Three renderer | 352.37 | 84.30 |
-| CSS | 7.15 | 2.62 |
-| Deferred letter JS | 4.73 | 1.90 |
-| Deferred letter CSS | 6.21 | 2.46 |
-| Deferred music JS | 4.76 | 1.89 |
-| Deferred music CSS | 2.66 | 1.11 |
-| Deferred Motion Photo JS | 0.60 | 0.35 |
-
-The demo keeps all three core JS chunks critical and omits the gate module. Vite groups the two Three modules with Rolldown `codeSplitting`. Native dynamic imports fetch optional UI and associated CSS. In `build:sample` the entry and gate JS measured 6.35 and 2.94 kB raw, 2.75 and 1.38 kB gzip. The manifest and scene load after unlock. Asset and manifest sizes vary by content.
+`npm run build:demo` reports current raw and gzip sizes. Vite splits Three core and renderer from the application entry. Native dynamic imports fetch optional UI and CSS. The demo omits the gate module. `build:sample` defers the scene until unlock.
 
 Workers uses `public/_headers` for HTML, mutable media and future JSON manifests. The build appends exact paths for the hashed JS, CSS and fonts. A missing file cannot inherit an immutable wildcard. After a deployment, `vite:preloadError` allows one reload per entry URL in a tab. A repeated failure or unavailable session storage leaves the error visible. This guard requires the entry script to have loaded.
 
@@ -93,6 +93,14 @@ Workers uses `public/_headers` for HTML, mutable media and future JSON manifests
 For `live-photo`, `videoSrc` is assigned only on explicit play. Changing or closing a memory cancels the previous viewer session and releases video resources. A blocked video leaves the still usable. `photoTime` is validated for future Apple playback. The checked-in WebPs include a separate 192px thumbnail and 768px illustration for each demo story.
 
 ## Personal media tooling
+
+Keep `public/` entirely synthetic. For future personal authoring, copy `private.example` to `private` only if the latter does not exist. Edit the ignored `config.ts` and `manifest.ts`, keeping `privateBuild` true. Configure letter, licensed music and optional gate there. Enforce authorization on both the site and media origin. A client-side PIN, crawler exclusion and hidden URLs offer no access control.
+
+```text
+npm run personal:media -- prepare --input /outside/repo [--motion] [--output private/media] [--draft private/manifest.draft.ts]
+```
+
+Review draft dates (UTC file modification time), groups, titles, notes and featured flags before merging. ImageMagick strips image metadata and caps long edges at 320, 960 and 2400 pixels. `--motion` copies matching MOV or MP4 files unchanged. Remove sensitive video metadata before sharing. Keep original files, private URLs and credentials outside Git. Ignoring a file does not erase its history.
 
 `tools/personal-media.mjs` is a local-only Node CLI. It calls the installed ImageMagick binary, refuses symlinks and unsupported input, writes content-hashed WebP variants, and never overwrites an existing draft. The generated draft stays outside the public module graph until the user edits and places it in the ignored Personal directory.
 

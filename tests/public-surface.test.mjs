@@ -1,10 +1,34 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 const read = file => readFileSync(file, 'utf8')
 const pkg = JSON.parse(read('package.json'))
 const guides = ['README.md', 'README.zh-CN.md'].map(file => [file, read(file)])
+const worker = 'https://christmas.ychub.xyz/'
+const pages = 'https://yuchen-06.github.io/midnight-memories/'
+const screenshots = ['tree', 'collection', 'viewer', 'letter'].map(name => `docs/screenshots/${name}.webp`)
+
+function publicUrl(url) {
+  return url === worker || url === pages || /^https:\/\/github\.com\/[^\s\\]+$/.test(url)
+}
+
+test('the README allowlist excludes other origins and variants of the demo URLs', () => {
+  assert.ok(publicUrl('https://github.com/YuChen-06/midnight-memories'))
+  for (const url of [
+    'https://other.github.io/midnight-memories/', 'https://yuchen-06.github.io/',
+    'https://github.com.example.org/', 'https://github.com@example.org/', '//github.com/example',
+    'https://christmas.ychub.xyz.example.org/', 'https://personal.example.org/',
+  ]) assert.equal(publicUrl(url), false, url)
+  for (const site of [worker, pages]) {
+    const { host } = new URL(site)
+    for (const variant of [
+      site.replace('https:', 'http:'), site.replace('https://', 'https://user@'),
+      site.replace(host, `${host}:443`),
+      site.slice(0, -1), `${site}extra`, `${site}?query`, `${site}#fragment`,
+    ]) assert.equal(publicUrl(variant), false, variant)
+  }
+})
 
 test('package and lockfile agree on the release version', () => {
   const lock = JSON.parse(read('package-lock.json'))
@@ -13,27 +37,38 @@ test('package and lockfile agree on the release version', () => {
   assert.equal(lock.packages[''].version, pkg.version)
 })
 
-test('both READMEs document the same available npm scripts', () => {
-  const commands = guides.map(([file, source]) => {
-    const scripts = new Set()
-    for (const [, run, shortcut] of source.matchAll(/\bnpm\s+(?:run(?:-script)?\s+([\w:.-]+)|(test|start|stop|restart)\b)/g)) {
-      assert.ok(Object.hasOwn(pkg.scripts, run ?? shortcut), `${file} references an unknown script`)
-      scripts.add(run ?? shortcut)
-    }
-    assert.ok(scripts.has('build:pages'), `${file} must document the Pages build`)
-    return scripts
-  })
-  assert.deepEqual(commands[0], commands[1])
+test('both languages offer the same public links and media', () => {
+  const targets = guides.map(([, source]) => [...source.matchAll(/\]\(([^)]+)\)/g)]
+    .map(match => match[1]).filter(link => !/^README(?:\.zh-CN)?\.md$/.test(link)).sort())
+  assert.deepEqual(targets[0], targets[1])
 })
 
 for (const [file, source] of guides) {
-  test(`${file} links only to GitHub and uses current controls`, () => {
-    assert.ok(/https:\/\/[a-z0-9-]+\.github\.io\/midnight-memories\//i.test(source), 'Missing Pages demo')
-    assert.ok(!/Cloudflare demo|Cloudflare 原版演示|wrangler deploy/i.test(source), 'Obsolete public deployment')
-    assert.ok(!/skip[ -]?intro|跳过(?:开场|片头|入场|序章)/i.test(source), 'Obsolete intro control')
-    for (const [url] of source.matchAll(/https?:\/\/[^\s)>"']+/gi)) {
-      assert.ok(/^https:\/\/(?:github\.com\/|[a-z0-9-]+\.github\.io\/)/.test(url), 'Non-public URL')
+  test(`${file} promotes the public Worker and links only to the two demos and GitHub`, () => {
+    const links = [...source.matchAll(/\]\(([^)]+)\)/g)].map(match => match[1])
+    assert.deepEqual(links.filter(link => link === worker || link === pages), [worker, pages])
+    assert.match(source, /GitHub Pages (?:mirror|镜像)/)
+    assert.match(source, /synthetic|合成/)
+    for (const [url] of source.matchAll(/(?:[a-z][\w+.-]*:)?\/\/[^\s)>"']+/gi)) {
+      assert.ok(publicUrl(url), 'Unexpected external URL')
     }
+    for (const link of links) {
+      if (publicUrl(link)) continue
+      assert.match(link, /^(?:README(?:\.zh-CN)?\.md|docs\/(?:[\w-]+\.md|screenshots\/[\w.-]+))$/)
+      assert.ok(existsSync(link), `Missing local link in ${file}`)
+    }
+    assert.ok(links.includes(file === 'README.md' ? 'README.zh-CN.md' : 'README.md'))
+    assert.ok(links.includes('docs/REFERENCES.md'))
+    assert.ok(links.includes('docs/screenshots/tour.mp4'))
+    const images = [...source.matchAll(/!\[[^\]]+\]\(([^)]+)\)/g)].map(match => match[1])
+    assert.deepEqual(images, screenshots)
+  })
+
+  test(`${file} presents the experience without setup or private deployment details`, () => {
+    assert.doesNotMatch(source, /```|~~~|\b(?:npm|npx|pnpm|yarn|wrangler|git clone|cp -R|CTM_CONTENT)\b/i)
+    assert.doesNotMatch(source, /\b(?:pin|softgate|privateBuild|dist(?:-personal|-sample)?|deploy)\b|(?:private(?:\.example)?|public)\/|\.env\b|部署|口令|密码/i)
+    assert.doesNotMatch(source, /skip[ -]?intro|跳过(?:开场|片头|入场|序章)/i)
+    assert.match(source, /\bMemories\b/)
   })
 }
 

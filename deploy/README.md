@@ -8,12 +8,23 @@ The public release contains synthetic media only. Run the checks before publishi
 npm ci
 npm run check
 npm test
+npm run test:browser
+npm run build:sample
 npm run build:pages
+npm run deploy:demo
 ```
 
-GitHub Actions uploads `dist/` to GitHub Pages on pushes to `main`. The workflow does not build or publish the Personal directory.
+GitHub Actions checks the synthetic inventory and uploads `dist/` to the [Pages mirror](https://yuchen-06.github.io/midnight-memories/) on pushes to `main`. It never deploys Workers or Personal content. Set `PLAYWRIGHT_EXECUTABLE_PATH` to a local Chrome binary or install Playwright Chromium for browser tests.
 
-The tracked `wrangler.jsonc` is a public Demo configuration. It has no custom domain route. Use a separately verified Worker and local configuration for Personal deployment.
+The [primary experience](https://christmas.ychub.xyz/) uses the existing production Custom Domain on `christmas-tree-memory-demo`. `wrangler.jsonc` selects `./dist` and deliberately leaves domain management outside Git. Check the live mapping every time. Do not use a direct deploy or change DNS, routes or bindings.
+
+`npm run deploy:demo` rebuilds the demo and runs both Wrangler dry runs without publishing. The inventory pins the approved synthetic media digest, rejects links and checks for private references. Review every changed file, including the source manifest and any proposed change to the media digest.
+
+After testing on a clean `main`, run `npm run deploy:demo -- --publish` with local Wrangler authentication. This requires one account with script write access and a single 100% stable version. Save the printed rollback ID. The command verifies TLS and the existing mapping, uploads a version with strict checks, rechecks the target and deploys that ID at 100%. It compares the HTML excluding Cloudflare edge scripts, asset hashes, cache policy and missing-chunk response. Failed checks restore the stable version if the deployment still belongs to this release. If status is uncertain, inspect the deployment before retrying.
+
+Verify both origins separately in Chrome, including the invitation and player, a warm reload, a cache bypass and a new session. On a regression confirm the mapping and current version again, then run `node_modules/.bin/wrangler versions deploy -c wrangler.jsonc "$STABLE_VERSION@100%"` using the recorded ID. Verify the restored entry and all its dependencies. Rollback does not restore external resources.
+
+HTML revalidates on the Worker. Only known fingerprinted resources receive immutable caching. Pages sets its own headers. A tab can still request an older chunk during propagation or rollback. Keep the bounded reload in `src/main.ts`, avoid split deployments and verify a missing chunk returns 404. A single location cannot prove global propagation.
 
 ## Personal Cloudflare release
 
@@ -22,7 +33,6 @@ Cloudflare Workers Static Assets is the primary Personal platform. Keep the Pers
 Build and inspect the exact artifact locally.
 
 ```sh
-npm run build:personal
 npm run personal:check
 npm run preview:personal
 npx wrangler versions upload --dry-run -c wrangler.personal.jsonc
@@ -30,7 +40,7 @@ npx wrangler versions upload --dry-run -c wrangler.personal.jsonc
 
 The Personal build must contain the noindex meta tag, `robots.txt` with `Disallow: /`, no Demo directory and no symlinks. Freeze the verified `dist-personal/` before using another platform.
 
-After a successful `personal:check`, create `.ctm-personal.sha256` at the repository root with the exact lowercase 64-character digest produced by the existing Personal digest check. Keep it outside `dist-personal`, do not publish it, and do not edit it after the build changes. The release scripts recompute the digest and stop on a missing or mismatched file, which prevents a sample artifact from being substituted.
+`personal:check` builds the isolated output and writes `.ctm-personal.sha256` at the repository root. Keep this ignored file outside the artifact. Never edit it or publish it. Release scripts recompute the digest and stop on a missing or mismatched file.
 
 The release script requires a real local `PERSONAL_HOSTNAME` value. It rejects placeholder hostnames, checks the authenticated account and Personal Worker name, verifies the existing custom-domain mapping before version upload, and does not print the hostname or API response.
 
@@ -46,7 +56,7 @@ The script uploads one Worker version and deploys that version at 100 percent on
 ```sh
 npx wrangler deployments status -c wrangler.personal.jsonc
 curl -fsS -D - "https://${PERSONAL_HOSTNAME}/" -o /dev/null
-curl -fsS -D - "https://${PERSONAL_HOSTNAME}/assets/missing.js" -o /dev/null
+curl -sS -D - "https://${PERSONAL_HOSTNAME}/assets/missing.js" -o /dev/null
 ```
 
 Expected behavior includes revalidating HTML, immutable caching for fingerprinted assets, noindex headers and an uncached 404 for missing assets. Record the known-good Worker version before any later release.

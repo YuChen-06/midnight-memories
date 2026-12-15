@@ -65,6 +65,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
           'src/features/letter/Caveat-OFL.txt',
         ].map(file => readFileSync(file, 'utf8'))
         writeFileSync(join(output.dir, 'font-licenses.txt'), notices.join('\n\n'))
+        copyFileSync('node_modules/three/LICENSE', join(output.dir, 'three-license.txt'))
         let headers = readFileSync('public/_headers', 'utf8')
         if (personal) {
           for (const file of ['midnight.webp', 'star.svg']) copyFileSync(`public/${file}`, join(output.dir, file))
@@ -72,6 +73,8 @@ export default defineConfig(({ mode, command, isPreview }) => {
           headers = headers.replace('/*\n', '/*\n  X-Robots-Tag: noindex, nofollow, noarchive\n')
             .replace('/demo/*', '/media/*')
           headers += '\n/versioned/*\n  Cache-Control: public, max-age=31536000, immutable\n'
+        } else {
+          writeFileSync(join(output.dir, 'robots.txt'), 'User-agent: *\nAllow: /\n')
         }
         const rules = Object.keys(bundle)
           .filter(file => /^assets\/.+-[\w-]{8}\.(js|css|woff2?)$/.test(file))
