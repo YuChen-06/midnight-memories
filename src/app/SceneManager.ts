@@ -16,15 +16,16 @@ import { createRibbon, type RibbonQuality } from '../scene/ribbon/ribbon'
 import { createOrnaments } from '../scene/ornaments/ornaments'
 import { createLetterOrnament } from '../scene/ornaments/LetterOrnament'
 import { createCollection } from '../scene/gallery/collection'
+import { frameBudget } from './frameBudget'
 
 type Point = Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType' | 'buttons' | 'timeStamp'>
 
 export type SceneAction =
   | { type: 'hover' | 'select', point: Point }
-  | { type: 'rotate', angle: number }
-  | { type: 'leave' }
+  | { type: 'palm', x: number, y: number, strength: number }
 
 interface Events {
+  blank: () => void
   settled: () => void
   group: (group: MemoryGroup) => void
   memory: (memory: Memory) => void
@@ -100,6 +101,11 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   const previousTarget = new Vector3()
   const intersections: Intersection<Mesh>[] = []
   const down = new Vector2()
+  let downHit: Mesh | undefined
+  const palmTarget = new Vector3()
+  const palmPointer = new Vector2()
+  let palmStrength = 0
+  const field = tree.material.uniforms
   const projected = new Vector3()
   let pointerId: number | undefined
   let hovered: Mesh | undefined
@@ -117,6 +123,8 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   let time = 0
   let dirty = true
   let quality: RibbonQuality = 'high'
+  const sampleFrame = frameBudget()
+  let loadLevel = 0
 
   function setRay(event: Point) {
     const rect = canvas.getBoundingClientRect()
@@ -130,7 +138,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     intersections.length = 0
     if (collection.group || collection.transition) {
       ray.intersectObjects(ornaments.markers, false, intersections)
-      if (!collection.transition) ray.intersectObjects(collection.cards, false, intersections)
+      ray.intersectObjects(collection.cards, false, intersections)
     } else ray.intersectObjects(ornaments.hits, false, intersections)
     const badge = intersections.find(hit => hit.object.userData.group &&
       hit.uv && Math.hypot(hit.uv.x - .5, hit.uv.y - .5) < .46)
@@ -150,7 +158,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     }
     if (collection.group || collection.transition) {
       check(ornaments.markers)
-      if (!collection.transition) check(collection.cards)
+      check(collection.cards)
     } else check(ornaments.hits)
     return closest
   }
@@ -169,6 +177,11 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     hover()
   }
 
+  function resetInputs() {
+    resetPointer()
+    palmStrength = field.palmStrength.value = 0
+  }
+
   function trackPointer(event: Point, hit?: Mesh) {
     if (modal || lost || reduced) return
     if (event.buttons) setRay(event)
@@ -184,7 +197,10 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
         pointerPlane.setFromNormalAndCoplanarPoint(pointerNormal, projected)
         ray.ray.intersectPlane(pointerPlane, pointerTarget)
       }
-      if (!pointerSampleTime) pointerPosition.copy(pointerTarget)
+      if (!pointerSampleTime) {
+        pointerPosition.copy(pointerTarget)
+        field.trail.value.copy(pointerTarget)
+      }
       pointerVelocityTarget.copy(pointerTarget).sub(previousTarget).multiplyScalar(pointerSampleTime ? 80 / elapsed : 0)
       if (pointerVelocityTarget.length() > 1.5) pointerVelocityTarget.setLength(1.5)
       pointerSampleTime = sampleTime
@@ -199,7 +215,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       if (collection.group) collection.hover(object, !reduced)
       syncPointerStrength()
     }
-    events.hover(object && object === letter?.hit ? 'Open invitation' :
+    events.hover(object && object === letter?.hit ? '打开邀请信' :
       object?.userData.group?.title ?? object?.userData.memory?.title, event)
   }
 
@@ -216,11 +232,13 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   canvas.addEventListener('pointerdown', event => {
     pointerId = event.button === 0 && event.isPrimary ? event.pointerId : undefined
     down.set(event.clientX, event.clientY)
+    if (pointerId !== undefined && !controls.enabled && canvas.hasPointerCapture(event.pointerId) === false &&
+        event.isTrusted) canvas.setPointerCapture(pointerId)
+    downHit = pointerId === undefined ? undefined : pick(event)
     if (event.pointerType === 'touch') {
       if (pointerId === undefined) return resetPointer()
-      const hit = pick(event)
-      hover(hit)
-      trackPointer(event, hit)
+      hover(downHit)
+      trackPointer(event, downHit)
     }
   }, options)
   canvas.addEventListener('pointermove', event => {
@@ -238,6 +256,8 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     hover()
   }
   canvas.addEventListener('pointerleave', leave, options)
+  canvas.addEventListener('wheel', () => { pointerId = undefined }, { ...options, passive: true })
+  window.addEventListener('blur', resetPointer, options)
   canvas.addEventListener('pointercancel', resetPointer, options)
   canvas.addEventListener('lostpointercapture', resetPointer, options)
   canvas.addEventListener('touchend', event => {
@@ -253,15 +273,10 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   }, options)
 
   function action(input: SceneAction) {
-    if (input.type === 'leave') return leave()
     if (lost || modal || canvas.closest('[inert]')) return
-    if (interacting && (input.type === 'rotate' || input.point.pointerType === 'hand')) return
-    if (input.type === 'rotate') {
-      if (controls.enabled) {
-        idle()
-        controls.autoRotate = false
-        controls.rotateLeft(input.angle)
-      }
+    if (input.type === 'palm') {
+      palmStrength = reduced ? 0 : MathUtils.clamp(input.strength, 0, 1)
+      if (palmStrength) palmPointer.set(input.x, input.y)
       return
     }
     const hit = pick(input.point)
@@ -269,7 +284,9 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       trackPointer(input.point, hit)
       return hover(hit, input.point)
     }
-    if (hit?.userData.group) events.group(hit.userData.group)
+    if (hit !== downHit || (collection.transition && hit?.userData.memory)) return
+    if (!hit) return events.blank()
+    if (hit.userData.group) events.group(hit.userData.group)
     if (hit?.userData.memory) events.memory(hit.userData.memory)
     if (hit && hit === letter?.hit) events.letter?.()
   }
@@ -313,12 +330,14 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     dirty = true
     const compact = Math.min(width, height) <= 540
     quality = compact ? 'low' : Math.min(width, height) <= 800 ? 'medium' : 'high'
-    const ratio = Math.min(window.devicePixelRatio, compact ? 1.35 : settings.pixelRatio)
+    const ratio = Math.min(window.devicePixelRatio, compact ? 1.35 : settings.pixelRatio) * [1, .86, .75][loadLevel]
     camera.aspect = width / height
     camera.fov = Math.max(36, 2 * Math.atan(.31 / camera.aspect) * 180 / Math.PI)
     camera.updateProjectionMatrix()
-    bloom.enabled = !compact
-    snow.geometry.setDrawRange(0, compact ? 320 : settings.snow)
+    bloom.enabled = !compact && loadLevel < 2
+    field.detailed.value = !compact && loadLevel < 2
+    snow.geometry.setDrawRange(0, loadLevel === 2 ? 220 : compact ? 320 : settings.snow)
+    canvas.parentElement?.classList.toggle('economy', loadLevel === 2)
     renderer.setPixelRatio(ratio)
     renderer.setSize(width, height, false)
     composer.setPixelRatio(ratio)
@@ -328,9 +347,15 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   }
 
   function render(now: number) {
-    const delta = Math.min(.08, (now - last) / 1000)
+    const elapsed = last ? (now - last) / 1000 : 0
+    const delta = Math.min(.08, elapsed)
     last = now
     if (modal && intro.ornaments === 1 && !dirty) return
+    const budget = sampleFrame(paused || modal || collection.transition ? 0 : elapsed)
+    if (budget !== loadLevel) {
+      loadLevel = budget
+      resize()
+    }
     dirty = false
     if (!paused && (!modal || intro.ornaments < 1)) time += delta
     if (controls.enabled) {
@@ -349,7 +374,20 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     ribbon.update(paused || modal ? 0 : delta, time, reduced ? 'static' : quality)
     ribbon.mesh.material.uniforms.pointer.value.copy(pointerPosition)
     ribbon.mesh.material.uniforms.pointerStrength.value = pointerStrengthValue
-    star.quaternion.copy(camera.quaternion)
+    field.trail.value.lerp(pointerPosition, 1 - Math.exp(-delta * 5))
+    if (palmStrength) {
+      ray.setFromCamera(palmPointer, camera)
+      camera.getWorldDirection(pointerNormal)
+      pointerPlane.setFromNormalAndCoplanarPoint(pointerNormal, scene.position)
+      ray.ray.intersectPlane(pointerPlane, palmTarget)
+      if (field.palmStrength.value < .001) {
+        field.palm.value.copy(palmTarget)
+        field.palmTrail.value.copy(palmTarget)
+      }
+      field.palm.value.lerp(palmTarget, pointerEase)
+    }
+    field.palmTrail.value.lerp(field.palm.value, 1 - Math.exp(-delta * 5))
+    field.palmStrength.value = MathUtils.lerp(field.palmStrength.value, palmStrength, pointerEase)
     const { group: mounted, decoration } = collection
     ornaments.update(camera, time, hovered, mounted, reduced, modal ? 0 : delta)
     letter?.update(camera, time, hovered === letter.hit, intro.ornaments * decoration.amount)
@@ -373,8 +411,9 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     ribbon.draw(intro.ribbon)
   }
   function syncLoop() {
+    last = 0
     if (lost || document.hidden) {
-      resetPointer()
+      resetInputs()
       idle()
     }
     dirty = true
@@ -408,7 +447,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       reduced = reduce
       controls.enableDamping = !reduced
       if (reduce) collection.transition?.progress(1)
-      if (reduce) resetPointer()
+      if (reduce) resetInputs()
       syncPointerStrength()
     },
     setModal(open: boolean) {
@@ -418,7 +457,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       else controls.enabled = !collection.group && !collection.transition
       dirty = true
       collection.transition?.paused(open || lost || document.hidden)
-      if (open) resetPointer()
+      if (open) resetInputs()
       syncPointerStrength()
       idle()
     },

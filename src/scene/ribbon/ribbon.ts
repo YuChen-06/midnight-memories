@@ -22,7 +22,7 @@ export interface RibbonStyleDefinition {
 export const RibbonStyleRegistry = {
   champagne: {
     name: 'Champagne Satin',
-    simulation: { wind: .84, gravity: .18, stiffness: 32, damping: 5.3 },
+    simulation: { wind: 1.09, gravity: .18, stiffness: 32, damping: 5.3 },
     material: { topWidth: .104, baseWidth: .244, sheen: .54 },
   },
 } satisfies Record<string, RibbonStyleDefinition>

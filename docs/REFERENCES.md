@@ -13,6 +13,8 @@ The repository has no project-wide license. Third-party terms apply to their own
 | [Caveat](https://github.com/googlefonts/caveat) | Handwriting, Google Fonts v23 Latin variable WOFF2. © 2014 The Caveat Project Authors. |
 | Demo media | Synthetic illustrations and lake backdrop. The sample landscapes derive from the lake. “Midnight snowfall” is an original 24-second MP3 loop synthesized from layered sine tones, envelopes and stereo echoes. |
 
+The local development override for the supplied MP3 is ignored and served only from loopback with range support. It is not part of the public Demo or Pages build. The GD Studio API was reviewed for this purpose and its page states CC BY-NC 4.0, prohibits commercial use and asks API users to credit the service. No API track or unverified recording is shipped.
+
 All three fonts use SIL Open Font License 1.1. The [build](../vite.config.ts) combines the Cormorant Garamond and DM Sans notices from Fontsource 5.3.1 with the [Caveat notice](../src/features/letter/Caveat-OFL.txt) in `font-licenses.txt`. Chinese text uses system fonts.
 
 ## Playback, gestures and rendering

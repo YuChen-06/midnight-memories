@@ -5,9 +5,15 @@ import { lossGrace } from '../src/features/hand-control/landmarks.ts'
 
 const position = { x: .2, y: -.3 }
 const mouse = { kind: 'mouse', position, active: true, velocity: .5, timestamp: 1 }
-const sample = { position, gesture: 'pinch', confidence: .9, timestamp: 2 }
+const sample = { position, strength: .8, confidence: .9, timestamp: 2 }
 const ready = { data: { type: 'ready' } }
-const message = (input = sample) => ({ data: { type: 'hand-input', input } })
+const message = (input = sample) => ({ data: { type: 'result', timestamp: input?.timestamp, input } })
+
+function submit(control, worker, input = sample) {
+  const accepted = control.submitFrame({ close() {} }, input.timestamp)
+  worker.onmessage(message(input))
+  return accepted
+}
 
 function fixture(enabled, options = {}) {
   const inputs = []
@@ -51,11 +57,11 @@ test('explicit start waits for readiness, tracks the latest source and stops onc
   assert.equal(control.acceptMouseInput(mouse), true)
   worker.onmessage(ready)
   assert.deepEqual(control.snapshot, { state: 'active', source: 'mouse' })
-  worker.onmessage(message())
+  assert.ok(submit(control, worker))
   assert.equal(control.snapshot.source, 'hand')
   assert.equal(control.acceptMouseInput(mouse), true)
   assert.equal(control.snapshot.source, 'mouse')
-  assert.deepEqual(inputs, [mouse, { ...sample, kind: 'hand' }, mouse])
+  assert.deepEqual(inputs, [mouse, { ...sample, kind: 'hand', strength: sample.strength * (1 - Math.exp(-50 / 95)) }, mouse])
   control.stop()
   control.stop()
   assert.equal(worker.terminations, 1)
@@ -108,7 +114,7 @@ test('worker and protocol failures abort resources and allow retry', () => {
     control.start()
     const worker = workers.at(-1)
     worker.onmessage(ready)
-    worker.onmessage(message())
+    submit(control, worker)
     fail(worker)
     assert.equal(worker.terminations, 1)
     assert.equal(worker.signal.aborted, true)
@@ -120,7 +126,7 @@ test('worker and protocol failures abort resources and allow retry', () => {
   control.stop()
 })
 
-test('invalid coordinates, malformed events and unsupported gestures never reach consumers', () => {
+test('invalid coordinates, malformed events and unsolicited results never reach consumers', () => {
   const { control, workers, inputs } = fixture(true)
   control.start()
   const [worker] = workers
@@ -131,14 +137,23 @@ test('invalid coordinates, malformed events and unsupported gestures never reach
     assert.equal(control.acceptMouseInput({ ...mouse, ...invalid }), false)
     worker.onmessage(message({ ...sample, ...invalid }))
   }
-  for (const invalid of [{ gesture: 'unknown' }, { confidence: 1.1 }, { confidence: Infinity }]) {
-    worker.onmessage(message({ ...sample, ...invalid }))
-  }
+  worker.onmessage(message())
   assert.deepEqual(inputs, [])
   control.stop()
+  for (const invalid of [{ position: null }, { position: { x: 2, y: 0 } }, { strength: -.01 }, { strength: NaN },
+    { strength: 1.01 }, { strength: undefined }, { confidence: 1.1 }, { confidence: Infinity }]) {
+    control.start()
+    const next = workers.at(-1)
+    next.onmessage(ready)
+    assert.ok(submit(control, next, { ...sample, ...invalid }))
+    assert.equal(control.snapshot.state, 'error')
+    assert.equal(next.terminations, 1)
+    assert.deepEqual(inputs, [])
+  }
+  control.dispose()
 })
 
-test('camera provider is opt-in, starts once after readiness and denial keeps mouse control', async () => {
+test('camera provider is opt-in, starts once before Worker readiness and denial keeps mouse control', async () => {
   const requests = []
   async function getUserMedia(constraints) {
     requests.push(constraints)
@@ -146,12 +161,16 @@ test('camera provider is opt-in, starts once after readiness and denial keeps mo
   }
   fixture(false, { getUserMedia }).control.start()
   const { control, workers } = fixture(true, { getUserMedia })
-  control.start()
   assert.deepEqual(requests, [])
+  control.start()
+  assert.deepEqual(requests, [{
+    video: { facingMode: { ideal: 'user' }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } },
+    audio: false,
+  }])
   const [worker] = workers
   await Promise.all([worker.onmessage(ready), worker.onmessage(ready)])
-  assert.deepEqual(requests, [{ video: true, audio: false }])
-  assert.deepEqual(control.snapshot, { state: 'error', source: 'mouse', error: 'Video access unavailable' })
+  assert.equal(requests.length, 1)
+  assert.deepEqual(control.snapshot, { state: 'error', source: 'mouse', error: 'Video permission denied' })
   assert.equal(control.acceptMouseInput(mouse), true)
   assert.equal(worker.terminations, 1)
   control.dispose()
@@ -159,7 +178,7 @@ test('camera provider is opt-in, starts once after readiness and denial keeps mo
 
 test('a late stream after modal suspension is stopped without touching the next session', async () => {
   const pending = Promise.withResolvers()
-  const { control, workers } = fixture(true, { getUserMedia: () => pending.promise })
+  const { control, workers } = fixture(true, { getUserMedia: () => workers.length ? new Promise(() => {}) : pending.promise })
   control.start()
   const first = workers[0].onmessage(ready)
   control.setModal(true)
@@ -229,7 +248,7 @@ test('only the newest pending bitmap survives and stale results cannot advance t
   assert.equal(control.snapshot.state, 'idle')
 })
 
-test('brief loss holds the source without replaying a pinch, prolonged loss resets smoothing', context => {
+test('brief loss holds the source without replaying palm input, prolonged loss resets smoothing', context => {
   context.mock.timers.enable({ apis: ['setTimeout'] })
   const { control, workers, inputs } = fixture(true)
   control.start()
@@ -258,18 +277,22 @@ test('brief loss holds the source without replaying a pinch, prolonged loss rese
   control.dispose()
 })
 
-test('slow jitter is filtered more strongly than a fast sweep and palm uses a fresh origin', () => {
+test('slow jitter is filtered more strongly than a fast sweep; palm strength rises and falls gradually', () => {
   function response(offset) {
     const { control, workers, inputs } = fixture(true)
     control.start()
     const [worker] = workers
     worker.onmessage(ready)
-    const send = (timestamp, x, gesture) =>
-      worker.onmessage(message({ ...sample, timestamp, position: { x, y: 0 }, gesture }))
-    send(0, 0, 'none')
-    send(50, offset, 'none')
-    send(100, -.3, 'open-palm')
+    const send = (timestamp, x, strength) =>
+      submit(control, worker, { ...sample, timestamp, position: { x, y: 0 }, strength })
+    send(0, 0, 1)
+    send(50, offset, 1)
+    send(100, -.3, 0)
+    assert.ok(inputs[0].strength > 0 && inputs[0].strength < inputs[1].strength && inputs[1].strength < 1)
+    assert.ok(inputs[2].strength > 0 && inputs[2].strength < inputs[1].strength)
+    send(800, -.3, 0)
     assert.equal(inputs.at(-1).position.x, -.3)
+    assert.equal(inputs.at(-1).strength, 0)
     control.dispose()
     return inputs[1].position.x / offset
   }
@@ -299,7 +322,7 @@ test('confidence, timestamps and silence gate smoothed hand positions', context 
   const [worker] = workers
   worker.onmessage(ready)
   const send = (timestamp, x, confidence = .9) =>
-    worker.onmessage(message({ ...sample, timestamp, position: { x, y: 0 }, confidence }))
+    submit(control, worker, { ...sample, timestamp, position: { x, y: 0 }, confidence })
   send(0, 0, .2)
   send(1, -1)
   send(1, 1)
@@ -328,7 +351,48 @@ test('hung startup and inference release the worker and allow retry', context =>
   workers[1].onmessage(ready)
   control.submitFrame({ close() {} }, 0)
   context.mock.timers.tick(5000)
+  assert.equal(control.snapshot.state, 'active')
+  context.mock.timers.tick(10000)
   assert.equal(control.snapshot.state, 'error')
-  assert.deepEqual(workers.map(worker => worker.terminations), [1, 1])
+  control.start()
+  workers[2].onmessage(ready)
+  submit(control, workers[2])
+  control.submitFrame({ close() {} }, 3)
+  context.mock.timers.tick(5000)
+  assert.equal(control.snapshot.state, 'error')
+  assert.deepEqual(workers.map(worker => worker.terminations), [1, 1, 1])
   assert.equal(control.acceptMouseInput(mouse), true)
+})
+
+test('waiting for permission is independent of model readiness; cancel releases a late stream', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  const pending = Promise.withResolvers()
+  const { control, workers } = fixture(true, { getUserMedia: () => pending.promise })
+  control.start()
+  workers[0].onmessage(ready)
+  context.mock.timers.tick(120000)
+  assert.equal(control.snapshot.state, 'starting')
+  control.stop()
+  let released = 0
+  pending.resolve({ getTracks: () => [{ stop: () => released++ }] })
+  await pending.promise
+  assert.equal(released, 1)
+  assert.equal(workers[0].terminations, 1)
+  assert.equal(control.snapshot.state, 'idle')
+})
+
+test('worker construction failure still stops tracks arriving after the click', async () => {
+  const pending = Promise.withResolvers()
+  const order = []
+  const control = createHandControl({
+    enabled: true,
+    getUserMedia() { order.push('camera'); return pending.promise },
+    createWorker() { order.push('worker'); throw new Error() },
+  })
+  control.start()
+  assert.deepEqual(order, ['camera', 'worker'])
+  pending.resolve({ getTracks: () => [{ stop: () => order.push('stop') }] })
+  await pending.promise
+  assert.deepEqual(order, ['camera', 'worker', 'stop'])
+  assert.equal(control.snapshot.state, 'error')
 })

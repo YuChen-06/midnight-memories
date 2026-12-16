@@ -30,7 +30,8 @@ function restrictRuntime(base: URL) {
     const request = new Request(input, init)
     if (request.method !== 'GET' || !allowed.has(request.url)) throw new TypeError('Blocked hand request')
     return fetchAsset(request.url, {
-      mode: 'same-origin', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: request.signal,
+      mode: 'same-origin', credentials: import.meta.env?.MODE === 'primary' ? 'same-origin' : 'omit',
+      redirect: 'error', referrerPolicy: 'no-referrer', signal: request.signal,
     })
   }
 }

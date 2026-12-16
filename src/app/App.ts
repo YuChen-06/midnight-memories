@@ -23,7 +23,8 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   const toolbar = element('#collection')
   const nav = element('nav')
   const indexPanel = element('#index')
-  const memories = element('#memories')
+  const jump = element('#jump')
+  jump.after(indexPanel)
   const tip = element('#tip')
   const fallback = element('#fallback')
   const image = element<HTMLImageElement>('#photo')
@@ -50,6 +51,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   })
   const scene = createScene(canvas, manifest, {
     group: select,
+    blank: () => { if (navigation.group) select() },
     settled: () => navigation.settle(),
     memory: memory => {
       canvas.focus({ preventScroll: true })
@@ -66,8 +68,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     lost(lost) {
       contextLost = lost
       if (lost) finishIntro?.()
-      fallback.hidden = !lost
-      fallback.textContent = 'Restoring the winter sky… You can still read through Memories.'
+      showIndex(lost)
     },
     collectionBottom: () => toolbar.getBoundingClientRect().top,
   })
@@ -75,10 +76,25 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   const disposeHands = scene && !experience.privateBuild ? mountHandControl(scene.action) : undefined
   const toolbarObserver = new ResizeObserver(() => scene?.fitCollection())
   toolbarObserver.observe(toolbar)
+  element('#hand-hint').hidden = !disposeHands
+  function showIndex(visible: boolean) {
+    fallback.hidden = !visible
+    jump.hidden = visible
+    if (visible) {
+      indexPanel.removeAttribute('popover')
+      fallback.append(indexPanel)
+    } else {
+      indexPanel.setAttribute('popover', 'auto')
+      jump.after(indexPanel)
+    }
+  }
+  function dismissIndex() {
+    if (indexPanel.matches(':popover-open')) indexPanel.hidePopover()
+  }
   invitation.hidden = !experience.letter.enabled
   invitation.onclick = () => {
-    indexPanel.hidePopover()
-    openLetter(memories)
+    dismissIndex()
+    openLetter(jump.hidden ? invitation : jump)
   }
 
   async function openLetter(trigger: HTMLElement) {
@@ -109,8 +125,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     }
   }
   if (!scene) {
-    fallback.hidden = false
-    fallback.textContent = 'Open Memories to browse the stories.'
+    showIndex(true)
     pause.hidden = true
     element('.hints').hidden = true
     element('#help').hidden = true
@@ -121,8 +136,8 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     button.append(group.title)
     button.setAttribute('aria-pressed', 'false')
     button.onclick = () => {
-      indexPanel.hidePopover()
-      memories.focus({ preventScroll: true })
+      dismissIndex()
+      if (!jump.hidden) jump.focus({ preventScroll: true })
       select(group)
     }
     nav.append(button)
@@ -144,7 +159,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     })
     toolbar.hidden = !navigation.group
     element('.hints').hidden = !!navigation.group
-    if (!navigation.group && previous) memories.focus({ preventScroll: true })
+    if (!navigation.group && previous) canvas.focus({ preventScroll: true })
     showPage()
     if (contextLost && navigation.group) openMemory(0)
   }
@@ -156,7 +171,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     if (!group) return
     const total = Math.ceil(photos.length / pageSize)
     const label = total > 1 ? ` · ${page + 1} / ${total}` : ''
-    element('#group-title').textContent = `${group.title} · ${photos.length} memories${label}`
+    element('#group-title').textContent = `${group.title} · ${photos.length} 张${label}`
     const previous = element('#page-prev')
     const next = element('#page-next')
     const focused = document.activeElement
@@ -217,12 +232,23 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     if (dialog === viewer) {
       viewer.dataset.viewerState = 'closing'
       viewerMotion?.kill()
-      photoFocus?.update(0)
-      const target = cardTransform()
-      photoFocus?.update(focusProgress.value)
+      const start = Object.fromEntries(['x', 'y', 'scale', 'rotation', 'opacity'].map(key =>
+        [key, Number(gsap.getProperty(print, key))]))
+      const flight = { progress: 0 }
+      const zoom = focusProgress.value
       viewerMotion = gsap.timeline({ onComplete: finish })
-        .to(print, { ...target, duration: .4, ease: 'power2.inOut' }, 0)
-        .to(focusProgress, { value: 0, duration: .4, onUpdate: () => photoFocus?.update(focusProgress.value) }, 0)
+        .to(flight, { progress: 1, duration: .4, ease: 'power2.inOut', onUpdate: () => {
+          focusProgress.value = zoom * (1 - flight.progress)
+          photoFocus?.update(focusProgress.value)
+          const target = cardTransform()
+          gsap.set(print, {
+            x: gsap.utils.interpolate(start.x, target.x ?? 0, flight.progress),
+            y: gsap.utils.interpolate(start.y, target.y, flight.progress),
+            scale: gsap.utils.interpolate(start.scale, target.scale, flight.progress),
+            rotation: gsap.utils.interpolate(start.rotation, target.rotation ?? 0, flight.progress),
+            opacity: gsap.utils.interpolate(start.opacity, target.opacity, flight.progress),
+          })
+        } }, 0)
         .to(viewerCopy, { opacity: 0, y: 10, duration: .14 }, 0)
     } else if (dialogMotion?.time()) dialogMotion.eventCallback('onReverseComplete', finish).timeScale(1.65).reverse()
     else finish()
@@ -233,8 +259,18 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
       close(dialog)
     }
     dialog.onclick = event => {
-      if (event.target === dialog || (event.target as Element).closest('.close')) close(dialog)
+      if ((event.target as Element).closest('.close')) close(dialog)
     }
+    dialog.onpointerdown = event => {
+      dialog.onpointerup = null
+      if (event.target !== dialog || !event.isPrimary || event.button !== 0) return
+      dialog.onpointerup = end => {
+        dialog.onpointerup = null
+        if (end.target === dialog && event.pointerId === end.pointerId &&
+          Math.hypot(end.clientX - event.clientX, end.clientY - event.clientY) < 6) close(dialog)
+      }
+    }
+    dialog.onpointercancel = () => { dialog.onpointerup = null }
   }
   element('#help').onclick = () => {
     if (letterSession) return
@@ -328,7 +364,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     const start = firstOpen ? cardTransform() : { opacity: .25, x: direction * 30, rotation: direction * 3 }
     viewerMotion = gsap.timeline({ onComplete: finish })
       .fromTo(print, start, {
-        x: 0, y: 0, scale: 1, rotation: -3, opacity: 1,
+        x: 0, y: 0, scale: 1, rotation: -.7, opacity: 1,
         duration: firstOpen ? .55 : .32, ease: 'power2.inOut',
       }, 0)
       .to(focusProgress, { value: 1, duration: firstOpen ? .45 : .1, onUpdate: () => photoFocus?.update(focusProgress.value) }, 0)
@@ -353,18 +389,14 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
       viewerMotion?.progress(viewerMotion.reversed() ? 0 : 1)
     }
     scene?.setMotion(stop, motion.matches)
-    setIcon(pause, stop ? 'play' : 'pause', stop ? 'Resume motion' : 'Pause motion')
+    setIcon(pause, stop ? 'play' : 'pause', stop ? '继续动效' : '暂停动效')
   }
   const preference = () => setMotion(motion.matches)
-  function settleReturn() {
-    if (viewer.dataset.viewerState === 'closing') viewerMotion?.progress(1)
-  }
-  window.addEventListener('resize', settleReturn)
   preference()
   pause.onclick = () => setMotion(!paused)
   function syncFullscreen() {
     const full = !!document.fullscreenElement
-    setIcon(fullscreen, full ? 'shrink' : 'expand', full ? 'Exit fullscreen' : 'Enter fullscreen')
+    setIcon(fullscreen, full ? 'shrink' : 'expand', full ? '退出全屏' : '进入全屏')
   }
   fullscreen.hidden = !document.fullscreenEnabled
   fullscreen.onclick = async () => {
@@ -392,9 +424,9 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     gsap.killTweensOf(image)
     viewer.close()
     guide.close()
-    indexPanel.hidePopover()
+    dismissIndex()
+    showIndex(false)
     toolbarObserver.disconnect()
-    window.removeEventListener('resize', settleReturn)
     scene?.dispose()
     nav.replaceChildren()
     document.removeEventListener('fullscreenchange', syncFullscreen)

@@ -7,7 +7,7 @@ interface Player extends HTMLElement {
   photoTime: number | null
   readonly canPlay: boolean
   readonly loadProgress: number
-  play(): void
+  play(): boolean
   stop(): void
   updateSize(): void
 }
@@ -27,6 +27,10 @@ export function playApplePhoto(
   surface: HTMLElement, memory: LivePhotoMemory, button: HTMLButtonElement,
   ended: () => void, failed: () => void,
 ) {
+  const { photoTime } = memory
+  if (photoTime !== undefined && (!Number.isFinite(photoTime) || photoTime < 0)) {
+    throw new Error('Invalid Live Photo time')
+  }
   const events = new AbortController()
   const { signal } = events
   let player: Player | undefined
@@ -65,11 +69,14 @@ export function playApplePhoto(
         button.textContent = `Loading LIVE · ${Math.round(player.loadProgress * 100)}%`
         return
       }
-      if (player.photoTime === null || !Number.isFinite(player.photoTime) ||
-        player.photoTime < 0 || player.photoTime > video.duration) return failed()
+      const timestamp = player.photoTime
+      if (!Number.isFinite(video.duration) || timestamp === null || !Number.isFinite(timestamp) ||
+        timestamp < 0 || timestamp >= video.duration ||
+        (photoTime !== undefined && timestamp !== photoTime)) return failed()
       started = true
       clearTimeout(timeout)
-      player.play()
+      if (player.play() === false) return failed()
+      if (signal.aborted) return
       frame.style.visibility = 'visible'
       button.textContent = 'Stop LIVE'
     } catch {
@@ -97,7 +104,7 @@ export function playApplePhoto(
     player.updateSize()
     player.photoSrc = new URL(memory.photoSrc, document.baseURI).href
     player.videoSrc = new URL(memory.videoSrc, document.baseURI).href
-    if (memory.photoTime !== undefined) player.photoTime = memory.photoTime
+    if (photoTime !== undefined) player.photoTime = photoTime
     ready()
   }
   script.addEventListener('load', () => {

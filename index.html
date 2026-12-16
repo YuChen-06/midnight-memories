@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -9,7 +9,8 @@
   </head>
   <body>
     <main class="arriving" inert>
-      <canvas tabindex="-1" aria-label="A Christmas tree of glowing particles. Select a photo or use Memories to explore."></canvas>
+      <button id="jump" popovertarget="index">浏览相册和邀请信</button>
+      <canvas tabindex="-1" aria-label="拖动旋转圣诞树，点相片读手记，点金色图标看相册。"></canvas>
       <header>
         <div class="brand">
           <img src="%BASE_URL%star.svg" alt="" width="51" height="61" />
@@ -19,62 +20,61 @@
           </div>
         </div>
         <div class="tools">
-          <button id="motion" class="circle" aria-label="Pause motion" data-icon="pause"></button>
-          <button id="hand" hidden class="circle" aria-label="Hand control" aria-pressed="false" aria-controls="hand-info" data-icon="hand"></button>
-          <button id="help" class="circle" aria-label="How to explore" data-icon="help"></button>
-          <button id="fullscreen" class="circle" aria-label="Enter fullscreen" data-icon="expand"></button>
+          <button id="motion" class="circle" aria-label="暂停动效" data-icon="pause"></button>
+          <button id="hand" hidden class="circle" aria-label="手势互动" aria-pressed="false" aria-controls="hand-info" data-icon="hand"></button>
+          <button id="help" class="circle" aria-label="探索指南" data-icon="help"></button>
+          <button id="fullscreen" class="circle" aria-label="进入全屏" data-icon="expand"></button>
         </div>
       </header>
-      <section id="hand-info" popover aria-label="Hand control">
-        <button class="close circle" aria-label="Close hand control guide" popovertarget="hand-info" popovertargetaction="hide" data-icon="close"></button>
-        <h2>Hand control</h2>
-        <p>Your camera stays on this device. Video and hand data are never uploaded.</p>
-        <p>Point to explore, pinch to choose. Move an open palm to turn the tree.</p>
-        <button id="enable-hand">Enable Hand Control</button>
+      <section id="hand-info" popover aria-label="手势互动">
+        <button class="close circle" aria-label="关闭手势说明" popovertarget="hand-info" popovertargetaction="hide" data-icon="close"></button>
+        <h2>手势互动</h2>
+        <p>摄像头仅用于本机识别，不上传画面或手部数据。</p>
+        <p>张开手掌，轻轻拨动星光。</p>
+        <button id="enable-hand">启用手势</button>
       </section>
       <span id="hand-status" role="status" hidden></span>
       <footer>
-        <button id="memories" popovertarget="index" aria-label="Memories"><span data-icon="index"></span><span class="label">Memories</span></button>
         <div id="index" popover>
-          <nav aria-label="Memory collections"></nav>
-          <button id="invitation" hidden><span data-icon="letter"></span>Open invitation</button>
+          <nav aria-label="相册索引"></nav>
+          <button id="invitation" hidden><span data-icon="letter"></span>打开邀请信</button>
         </div>
-        <section id="collection" hidden aria-label="Open collection">
-          <button id="back" aria-label="Back to tree"><span data-icon="back"></span><span class="label">Back to tree</span></button>
+        <section id="collection" hidden aria-label="当前相册">
+          <button id="back" aria-label="回到树前"><span data-icon="back"></span><span class="label">回到树前</span></button>
           <strong id="group-title" aria-live="polite"></strong>
-          <button id="page-prev" class="circle" data-icon="previous" aria-label="Previous page"></button>
-          <button id="open">Open photo</button>
-          <button id="page-next" class="circle" data-icon="next" aria-label="Next page"></button>
+          <button id="page-prev" class="circle" data-icon="previous" aria-label="上一页"></button>
+          <button id="open">打开相片</button>
+          <button id="page-next" class="circle" data-icon="next" aria-label="下一页"></button>
         </section>
         <div class="hints">
-          <span data-icon="drag"></span> Drag to rotate
-          <i></i><span data-icon="mouse"></span> Scroll to zoom
-          <i></i><span data-icon="pointer"></span> Explore the gold symbols
+          <span data-icon="drag"></span> 拖动旋转
+          <i></i><span data-icon="mouse"></span> 滚轮缩放
+          <i></i><span data-icon="pointer"></span> 点金色图标看相册
         </div>
       </footer>
       <div id="tip" role="tooltip" hidden></div>
       <section id="fallback" hidden role="status"></section>
-      <div id="music" hidden><button id="music-toggle" class="circle" aria-label="Open music player" data-icon="music"></button></div>
+      <div id="music" hidden><button id="music-toggle" class="circle" aria-label="打开播放器" data-icon="music"></button></div>
     </main>
-    <span id="hand-cursor" popover="manual" aria-hidden="true"></span>
     <div id="access-gate" hidden></div>
     <p id="startup-error" role="alert" hidden>Could not load this experience. Check the content or reload the page.</p>
     <dialog id="instructions" aria-labelledby="guide-title">
-      <button class="close circle" data-icon="close" aria-label="Close"></button>
+      <button class="close circle" data-icon="close" aria-label="关闭指南"></button>
       <img src="%BASE_URL%star.svg" alt="" width="48" />
-      <h2 id="guide-title">Explore the tree</h2>
+      <h2 id="guide-title">探索这棵树</h2>
       <div class="guide-copy" tabindex="0">
-        <p>Drag to turn the tree and pinch or scroll to zoom. Select a hanging photo to read its story.</p>
-        <p>Choose a gold symbol to unfold a collection. Choose another to switch, or the same one to return to the tree.</p>
-        <p>Open Memories for a keyboard-accessible index. Choose Open photo to start reading.</p>
-        <p>Use the arrows to browse photos. Close the photo or press Escape to go back.</p>
+        <p>拖动旋转，滚轮或双指缩放。</p>
+        <p>点金色图标看相册，点空白处返回。</p>
+        <p>点照片读手记，按 Esc 返回上一层。</p>
+        <p>按 Tab 找到相册索引，按 Enter 打开。</p>
+        <p id="hand-hint">开启手势后，张开手掌拨动星光。</p>
       </div>
     </dialog>
     <dialog id="viewer" aria-labelledby="title">
-      <button class="close circle" data-icon="close" aria-label="Close memory"></button>
+      <button class="close circle" data-icon="close" aria-label="关闭相片"></button>
       <div class="print">
         <img id="photo" alt="" crossorigin="anonymous" />
-        <div id="unavailable" hidden>Image unavailable</div>
+        <div id="unavailable" hidden>相片暂时无法显示</div>
         <div id="live" hidden></div>
       </div>
       <article>
@@ -82,18 +82,18 @@
           <time></time>
           <h2 id="title"></h2>
           <p id="note"></p>
-          <button id="full" hidden>View full size</button>
+          <button id="full" hidden>查看原图</button>
         </div>
         <div class="paging">
-          <button class="circle" id="previous" data-icon="previous" aria-label="Previous memory"></button>
+          <button class="circle" id="previous" data-icon="previous" aria-label="上一张"></button>
           <span id="count"></span>
-          <button class="circle" id="next" data-icon="next" aria-label="Next memory"></button>
+          <button class="circle" id="next" data-icon="next" aria-label="下一张"></button>
         </div>
       </article>
     </dialog>
     <dialog id="letter" aria-labelledby="letter-title">
-      <button class="close circle" data-icon="close" aria-label="Close invitation"></button>
-      <button id="skip-letter" type="button">Skip animation</button>
+      <button class="close circle" data-icon="close" aria-label="关闭邀请信"></button>
+      <button id="skip-letter" type="button">跳过动画</button>
       <div class="letter-paper">
         <span class="letter-kicker">From the midnight tree</span>
         <h2 id="letter-title"></h2>

@@ -48,7 +48,7 @@ jobs:
         run: npm run build:pages
 
       - name: Verify the synthetic Pages inventory
-        run: node --input-type=module -e "import { inspectDemo } from './deploy/demo.mjs'; inspectDemo()"
+        run: node deploy/demo.mjs --pages
 
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

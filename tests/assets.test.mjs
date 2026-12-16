@@ -64,11 +64,11 @@ test('sample and public builds keep their module graphs and media separate', asy
 })
 
 test('only personal selects private content and a separate output directory', async () => {
-  for (const mode of ['demo', 'pages', 'sample', 'personal']) {
+  for (const mode of ['demo', 'pages', 'primary', 'sample', 'personal']) {
     const config = await resolveConfig({ mode }, 'build')
     const source = config.resolve.alias.find(alias => alias.find === '#memories').replacement
     assert.equal(config.base, mode === 'sample' || mode === 'personal' ? '/' : './')
-    assert.equal(config.build.outDir, mode === 'personal' ? 'dist-personal' : mode === 'sample' ? 'dist-sample' : 'dist')
+    assert.equal(config.build.outDir, mode === 'pages' ? 'dist' : `dist-${mode}`)
     assert.equal(source, mode === 'personal' ? '/private/manifest.ts' : mode === 'sample' ? '/private.example/manifest.ts' : '/src/content/demo.ts')
     assert.equal(config.envDir, false)
   }

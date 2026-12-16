@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite'
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { handAssets } from './tools/hand-assets.ts'
 import { parseEnv } from 'node:util'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 
 function handSource(file: string) {
   return join(file.endsWith('.task') ? 'public/hand-v1' : 'node_modules/@mediapipe/tasks-vision', file)
@@ -35,6 +35,9 @@ export default defineConfig(({ mode, command, isPreview }) => {
   const sample = selected === 'sample'
   const privateContent = selected === 'personal'
   const personal = sample || privateContent
+  const primary = mode === 'primary'
+  const localTrack = !personal && command === 'serve' && !isPreview && mode === 'development' &&
+    existsSync('.env.local') && parseEnv(readFileSync('.env.local', 'utf8')).CTM_LOCAL_TRACK
   const content = sample ? '/private.example' : '/private'
   return {
     base: personal ? '/' : './',
@@ -53,6 +56,32 @@ export default defineConfig(({ mode, command, isPreview }) => {
       enforce: 'pre',
       configureServer(server) {
         if (personal) return
+        if (localTrack) server.middlewares.use('/local-track.mp3', (request, response) => {
+          const local = ['::1', '127.0.0.1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress ?? '')
+          response.setHeader('Cache-Control', 'private, no-store')
+          response.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+          if (!local || !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(request.headers.host ?? '') ||
+            request.headers['sec-fetch-site'] !== 'same-origin' || request.method !== 'GET' ||
+            !localTrack.endsWith('.mp3') || !existsSync(localTrack)) {
+            response.writeHead(404).end()
+            return
+          }
+          const size = statSync(localTrack).size
+          const range = request.headers.range?.match(/^bytes=(\d+)-(\d*)$/)
+          const start = Number(range?.[1] || 0)
+          const end = Math.min(size - 1, Number(range?.[2] || size - 1))
+          if (start > end) {
+            response.writeHead(416, { 'Content-Range': `bytes */${size}` }).end()
+            return
+          }
+          if (range) response.setHeader('Content-Range', `bytes ${start}-${end}/${size}`)
+          response.writeHead(range ? 206 : 200, {
+            'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1,
+          })
+          const stream = createReadStream(localTrack, { start, end })
+          response.on('close', () => stream.destroy())
+          stream.on('error', () => response.destroy()).pipe(response)
+        })
         server.middlewares.use('/hand-v1', (request, response, next) => {
           const file = request.url?.slice(1) ?? ''
           if (!handAssets.has(file)) return next()
@@ -62,6 +91,10 @@ export default defineConfig(({ mode, command, isPreview }) => {
         })
       },
       load(id) {
+        if (localTrack && id === resolve('src/content/experience.ts')) {
+          const music = { src: '/local-track.mp3', title: basename(localTrack, '.mp3') }
+          return readFileSync(id, 'utf8') + `\nObject.assign(demoExperience.music, ${JSON.stringify(music)})\n`
+        }
         if (!privateContent && ['private', 'dist-personal'].some(dir => id.startsWith(resolve(dir) + '/'))) {
           this.error('Private files cannot be imported in public or sample builds')
         }
@@ -70,10 +103,19 @@ export default defineConfig(({ mode, command, isPreview }) => {
         }
       },
       transformIndexHtml() {
+        if (primary) return [{ tag: 'meta', attrs: { name: 'experience', content: 'primary' } }]
         if (personal) return [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex, nofollow, noarchive' } }]
       },
       writeBundle(output, bundle) {
         if (!output.dir) return
+        for (const asset of Object.values(bundle)) {
+          if (asset.type !== 'chunk' || !/getUserMedia|mediaDevices/i.test(asset.code)) continue
+          const owners = asset.moduleIds.filter(id => id.endsWith('.ts'))
+          if (asset.name !== 'connect' || !owners.some(id => id.endsWith('/hand-control/connect.ts')) ||
+            owners.some(id => !/\/features\/hand-control\/(connect|HandControl|frames|landmarks)\.ts$/.test(id))) {
+            this.error('Unreviewed camera module')
+          }
+        }
         const notices = [
           'node_modules/@fontsource/cormorant-garamond/LICENSE',
           'node_modules/@fontsource/dm-sans/LICENSE',
@@ -112,7 +154,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
       },
     },
     build: {
-      outDir: sample ? 'dist-sample' : personal ? 'dist-personal' : 'dist',
+      outDir: selected ? `dist-${selected}` : primary || mode === 'demo' ? `dist-${mode}` : 'dist',
       copyPublicDir: !personal,
       assetsInlineLimit: 0,
       rolldownOptions: {
@@ -121,6 +163,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
             ? 'versioned/[hash][extname]' : 'assets/[name]-[hash][extname]',
           codeSplitting: {
             groups: [
+              { name: 'connect', test: /features\/hand-control\/(connect|HandControl|frames|landmarks)\.ts$/ },
               { name: 'three-core', test: /three\.core\.js$/ },
               { name: 'three-renderer', test: /three\.module\.js$/ },
             ],

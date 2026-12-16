@@ -120,3 +120,15 @@ test('GSAP interruptions preserve card transforms and only mount the final reque
   assert.deepEqual(completed, ['reverse', 'last', 'tree'])
   gallery.dispose()
 })
+test('a short final page loads only on demand and going back restores the first page', () => {
+  const memories = demo.memories.slice(0, 11).map(memory => ({ ...memory, groupId: snow.id }))
+  const nav = new Navigation({ groups: [snow], memories })
+  nav.toggle(snow)
+  const first = nav.pagePhotos
+  assert.deepEqual(first, memories.slice(0, 10))
+  assert.equal(nav.turnPage(1), true)
+  assert.deepEqual(nav.pagePhotos, memories.slice(10))
+  assert.equal(nav.turnPage(1), false)
+  assert.equal(nav.turnPage(-1), true)
+  assert.deepEqual(nav.pagePhotos, first)
+})

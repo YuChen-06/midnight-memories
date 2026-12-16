@@ -1,7 +1,5 @@
 export type HandControlState = 'disabled' | 'idle' | 'starting' | 'active' | 'error'
 
-export type HandGesture = 'none' | 'fist' | 'open-palm' | 'pinch'
-
 export interface NormalizedPoint {
   x: number
   y: number
@@ -17,7 +15,7 @@ export interface MouseInput {
 
 export interface HandInput {
   kind: 'hand'
-  gesture: HandGesture
+  strength: number
   position: NormalizedPoint
   confidence: number
   timestamp: number
@@ -31,7 +29,6 @@ export type HandControlWorkerRequest = { type: 'start', assetBase?: string } | H
 
 export type HandControlWorkerEvent =
   | { type: 'ready' }
-  | { type: 'hand-input', input: HandSample }
   | { type: 'result', timestamp: number, input: HandSample | null }
   | { type: 'stopped' }
   | { type: 'error', message: string }
@@ -50,6 +47,7 @@ export interface HandControlOptions {
   enabled?: boolean
   createWorker?: (signal: AbortSignal) => HandControlWorkerPort
   getUserMedia?: (constraints: MediaStreamConstraints) => Promise<MediaStream>
+  preview?: HTMLVideoElement
   signal?: AbortSignal
   onInput?: (input: ControlInput) => void
   onStateChange?: (snapshot: HandControlSnapshot) => void

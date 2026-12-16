@@ -1,139 +1,109 @@
-import type { SceneAction } from '../../app/SceneManager'
+import { connect } from './connect'
 import type { HandControlSnapshot, HandInput } from './contract'
+import './preview.css'
 
-export function mountHandControl(action: (input: SceneAction) => void) {
+export function mountHandControl(action: (input: { type: 'palm', x: number, y: number, strength: number }) => void) {
   const toggle = document.querySelector<HTMLButtonElement>('#hand')!
   const info = document.querySelector<HTMLElement>('#hand-info')!
   const enable = document.querySelector<HTMLButtonElement>('#enable-hand')!
   const status = document.querySelector<HTMLElement>('#hand-status')!
-  const cursor = document.querySelector<HTMLElement>('#hand-cursor')!
-  const live = document.querySelector<HTMLElement>('#live')!
+  const canvas = document.querySelector('canvas')!
+  const preview = document.createElement('video')
+  preview.setAttribute('aria-hidden', 'true')
+  preview.disablePictureInPicture = true
+  const panel = document.createElement('div')
+  const fold = document.createElement('button')
+  panel.id = 'hand-preview'
+  panel.hidden = true
+  status.after(panel)
+  panel.append(status, fold)
+
   const events = new AbortController()
   const { signal } = events
-  let control: ReturnType<typeof import('./HandControl').createHandControl> | undefined
-  let pending = 0
+  let control: ReturnType<typeof connect> | undefined
   let timer: ReturnType<typeof setTimeout>
-  let palm: number | undefined
-  let pinched = false
-  let selected = -Infinity
-  let holding = false
-  let target: Element | null = null
-  let overTree = false
-  let dialog: Element | null = null
+  let tracking = false
 
-  function release() {
-    if (holding) live.dispatchEvent(new Event('holdend'))
-    holding = pinched = false
+  function showPreview(visible: boolean) {
+    panel.toggleAttribute('data-collapsed', !visible)
+    fold.textContent = visible ? '隐藏预览' : '显示预览'
+    fold.setAttribute('aria-expanded', String(visible))
   }
-  function leave() {
-    if (overTree) action({ type: 'leave' })
-    overTree = false
-    target?.removeAttribute('data-hand-hover')
-    target = null
-    cursor.hidePopover()
+  fold.addEventListener('click', () => showPreview(panel.hasAttribute('data-collapsed')), { signal })
+
+  function input({ position, strength }: HandInput) {
+    tracking = true
+    action({ type: 'palm', x: position.x, y: position.y, strength })
   }
-  function clear() {
-    leave()
-    release()
-    palm = undefined
-  }
-  function input({ position, gesture, timestamp }: HandInput) {
-    if (gesture !== 'pinch') release()
-    if (gesture === 'open-palm') {
-      leave()
-      if (palm === undefined) palm = position.x
-      const movement = position.x - palm
-      if (Math.abs(movement) > .018) {
-        action({ type: 'rotate', angle: Math.max(-.055, Math.min(.055, movement * .85)) })
-        palm = position.x
-      }
-      return
+
+  function update({ state, source, error }: HandControlSnapshot) {
+    if (source !== 'hand' && (tracking || state === 'idle' || state === 'error')) {
+      tracking = false
+      action({ type: 'palm', x: 0, y: 0, strength: 0 })
     }
-    palm = undefined
-    if (gesture === 'fist') return leave()
-    const point = {
-      clientX: (1 + position.x) * innerWidth / 2, clientY: (1 - position.y) * innerHeight / 2,
-      pointerType: 'hand', buttons: 0, timeStamp: timestamp,
+    if (state === 'active' && toggle.dataset.state === state) return
+    if (state === 'starting') {
+      panel.insertBefore(preview, fold)
+      showPreview(true)
     }
-    const active = document.querySelector('dialog[open]')
-    if (active !== dialog) {
-      cursor.hidePopover()
-      dialog = active
-    }
-    if (!cursor.matches(':popover-open')) cursor.showPopover()
-    cursor.style.transform = `translate(${point.clientX - 7}px,${point.clientY - 7}px)`
-    const hit = document.elementFromPoint(point.clientX, point.clientY)
-    const button = hit?.closest('dialog button, #collection button, #index button, #memories') ?? null
-    if (target !== button) {
-      target?.removeAttribute('data-hand-hover')
-      target = button
-      target?.setAttribute('data-hand-hover', '')
-    }
-    const tree = hit instanceof HTMLCanvasElement && !active
-    if (tree) action({ type: 'hover', point })
-    else if (overTree) action({ type: 'leave' })
-    overTree = tree
-    if (gesture !== 'pinch' || pinched) return
-    pinched = true
-    if (timestamp - selected < 500) return
-    selected = timestamp
-    if (hit && live.contains(hit)) {
-      holding = true
-      live.dispatchEvent(new Event('holdstart'))
-    } else if (button instanceof HTMLButtonElement) button.click()
-    else if (tree) action({ type: 'select', point })
-  }
-  function update({ state, source }: HandControlSnapshot) {
-    if (source !== 'hand') clear()
-    if (toggle.dataset.state === state) return
-    toggle.dataset.state = state
     const running = state === 'active' || state === 'starting'
+    if (!running) preview.remove()
+    toggle.dataset.state = state
     toggle.setAttribute('aria-pressed', String(running))
-    toggle.setAttribute('aria-label', running ? 'Stop hand control' : 'Hand control')
+    toggle.setAttribute('aria-label', state === 'starting' ? '取消启用手势' : running ? '关闭手势和摄像头' : '手势互动')
     clearTimeout(timer)
-    status.hidden = state === 'idle'
-    status.textContent = state === 'error' ? 'Camera unavailable. You can still tap or drag.'
-      : state === 'starting' ? 'Preparing hand control…' : running ? 'Hand control active' : ''
-    if (state === 'error') timer = setTimeout(() => { status.hidden = true }, 5000)
+    panel.hidden = status.hidden = state === 'idle'
+    if (state === 'error') {
+      status.textContent = error === 'Video permission denied' ? '未获摄像头授权，仍可拖动探索。'
+        : error === 'Video access unavailable' ? '未找到可用的摄像头。'
+        : error === 'Unsupported' ? '此浏览器暂不支持手势互动。'
+        : '手势暂不可用，已关闭摄像头。'
+      timer = setTimeout(() => { panel.hidden = status.hidden = true }, 5000)
+    } else {
+      status.textContent = state === 'starting' ? '正在准备手势…' : running ? '摄像头使用中' : ''
+    }
   }
-  function stop() {
-    pending++
-    control?.stop()
-    update({ state: 'idle', source: 'mouse' })
-  }
+
+  const stop = () => control?.stop()
   toggle.hidden = !window.isSecureContext
   toggle.addEventListener('click', () => {
     if (toggle.getAttribute('aria-pressed') === 'true') stop()
     else info.togglePopover()
   }, { signal })
-  enable.addEventListener('click', async event => {
-    if (!event.isTrusted || !info.matches(':popover-open') || document.hidden) return
-    info.hidePopover()
-    toggle.focus()
-    const attempt = ++pending
-    selected = -Infinity
-    update({ state: 'starting', source: 'mouse' })
+  enable.addEventListener('click', event => {
+    if (!event.isTrusted || !info.matches(':popover-open') || document.hidden || document.querySelector('dialog[open]')) return
     try {
-      const { connect } = await import('./connect')
-      if (pending !== attempt || signal.aborted || document.hidden) return
-      control ??= connect(input, update, signal)
+      control ??= connect(input, update, signal, preview)
       control.start()
     } catch {
-      if (pending === attempt) update({ state: 'error', source: 'mouse' })
+      update({ state: 'error', source: 'mouse', error: 'Unsupported' })
     }
+    info.hidePopover()
+    toggle.focus()
   }, { signal })
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stop() }, { signal })
-  window.addEventListener('pagehide', stop, { signal })
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !document.querySelector('dialog[open], :popover-open:not(#hand-cursor)') &&
-      toggle.getAttribute('aria-pressed') === 'true' && document.querySelector<HTMLElement>('#collection')!.hidden) stop()
+    if (event.key === 'Escape' && !document.querySelector('dialog[open], :popover-open, #collection:not([hidden])')) stop()
   }, { signal })
-  document.querySelector('canvas')!.addEventListener('webglcontextlost', stop, { signal })
-  return () => {
+  const dialogs = new MutationObserver(() => {
+    if (document.querySelector('dialog[open]')) stop()
+  })
+  for (const dialog of document.querySelectorAll('dialog')) dialogs.observe(dialog, { attributeFilter: ['open'] })
+  canvas.addEventListener('webglcontextlost', () => {
     stop()
+    toggle.disabled = true
+    info.hidePopover()
+  }, { signal })
+  canvas.addEventListener('webglcontextrestored', () => { toggle.disabled = false }, { signal })
+  return () => {
+    dialogs.disconnect()
     events.abort()
     control?.dispose()
+    clearTimeout(timer)
     toggle.hidden = true
+    toggle.disabled = false
     info.hidePopover()
+    status.hidden = true
+    panel.before(status)
+    panel.remove()
   }
 }

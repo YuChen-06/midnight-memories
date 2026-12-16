@@ -9,6 +9,12 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { stripTypeScriptTypes } from 'node:module'
 import { chromium } from 'playwright'
+import { handAssets } from '../tools/hand-assets.ts'
+
+const constraints = {
+  video: { facingMode: { ideal: 'user' }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } },
+  audio: false,
+}
 
 async function verified(path, checksum) {
   const bytes = await readFile(path)
@@ -20,15 +26,17 @@ test('Chromium Worker runs HandLandmarker on the first and newest synthetic fram
   const directory = await mkdtemp(join(tmpdir(), 'hand-worker-'))
   context.after(() => rm(directory, { recursive: true, force: true }))
   const assets = process.env.HAND_ASSETS
-  assert.ok(assets, 'Set HAND_ASSETS to the temporary directory containing the pinned tarball and model')
-  const archive = join(assets, 'mediapipe-tasks-vision-1.4.0.tgz')
-  await verified(archive, '90c7f13f997d961821da79409f9bfa4c943641e5786d2142da26970a74adfae1')
-  execFileSync('tar', ['-xzf', archive, '-C', directory])
+  if (assets) {
+    const archive = join(assets, 'mediapipe-tasks-vision-1.4.0.tgz')
+    await verified(archive, '90c7f13f997d961821da79409f9bfa4c943641e5786d2142da26970a74adfae1')
+    execFileSync('tar', ['-xzf', archive, '-C', directory])
+  }
+  const runtime = assets ? join(directory, 'package') : 'node_modules/@mediapipe/tasks-vision'
   const root = '/midnight-memories/'
   const base = root + 'hand-v1/'
   const files = new Map([
     [root, ['text/html', '<!doctype html>']],
-    [base + 'hand_landmarker.task', ['application/octet-stream', await verified(join(assets, 'hand_landmarker.task'),
+    [base + 'hand_landmarker.task', ['application/octet-stream', await verified(join(assets ?? 'public/hand-v1', 'hand_landmarker.task'),
       'fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1')]],
   ])
   for (const name of ['HandControl.ts', 'frames.ts', 'hand.worker.ts', 'landmarks.ts']) {
@@ -36,7 +44,7 @@ test('Chromium Worker runs HandLandmarker on the first and newest synthetic fram
     files.set('/' + name, ['text/javascript', stripTypeScriptTypes(source)])
   }
   for (const name of ['vision_bundle.mjs', 'wasm/vision_wasm_module_internal.js', 'wasm/vision_wasm_module_internal.wasm']) {
-    files.set(base + name, [name.endsWith('.wasm') ? 'application/wasm' : 'text/javascript', await readFile(join(directory, 'package', name))])
+    files.set(base + name, [name.endsWith('.wasm') ? 'application/wasm' : 'text/javascript', await verified(join(runtime, name), handAssets.get(name))])
   }
   const requests = new Set()
   const probeRequests = []
@@ -150,7 +158,7 @@ test('Chromium Worker runs HandLandmarker on the first and newest synthetic fram
       control.dispose()
       return { initial, calls, tracks: stream.getTracks().map(track => [track.kind, track.readyState]) }
     })
-    assert.deepEqual(result, { initial: 0, calls: [{ video: true, audio: false }], tracks: [['video', 'ended']] })
+    assert.deepEqual(result, { initial: 0, calls: [constraints], tracks: [['video', 'ended']] })
   })
 
   await context.test('Worker rejects foreign asset directories before import', async () => {
@@ -316,17 +324,18 @@ test('Chromium Worker runs HandLandmarker on the first and newest synthetic fram
     await context.test(`synthetic video capture stops on ${reason} and never auto-resumes`, async () => {
       const capture = await page.evaluate(exerciseVideo, reason)
       assert.deepEqual(capture, {
-        states: ['starting', 'active', reason === 'ended' ? 'error' : 'idle'], requests: [{ video: true, audio: false }],
+        states: ['starting', 'active', reason === 'ended' ? 'error' : 'idle'], requests: [constraints],
         aborted: true, track: 'ended', input: null,
       })
     })
   }
 
-  await context.test('model initialization failure never requests video and preserves mouse input', async () => {
+  await context.test('model initialization failure releases parallel camera capture and preserves mouse input', async () => {
     files.delete(base + 'hand_landmarker.task')
     const failure = await page.evaluate(async () => {
       const { createHandControl } = await import('/HandControl.ts')
       const { createHandWorker } = await import('/frames.ts')
+      const stream = document.createElement('canvas').captureStream(15)
       let requested = false
       const failed = Promise.withResolvers()
       const control = createHandControl({
@@ -334,7 +343,7 @@ test('Chromium Worker runs HandLandmarker on the first and newest synthetic fram
         createWorker: createHandWorker,
         getUserMedia() {
           requested = true
-          throw new Error('Unexpected video request')
+          return Promise.resolve(stream)
         },
         onStateChange({ state, error }) {
           if (state === 'error') failed.resolve(error)
@@ -346,9 +355,9 @@ test('Chromium Worker runs HandLandmarker on the first and newest synthetic fram
         kind: 'mouse', position: { x: 0, y: 0 }, active: true, velocity: 0, timestamp: 1,
       })
       control.dispose()
-      return { requested, error, fallback }
+      return { requested, error, fallback, track: stream.getVideoTracks()[0].readyState }
     })
-    assert.deepEqual(failure, { requested: false, error: 'Hand model unavailable', fallback: true })
+    assert.deepEqual(failure, { requested: true, error: 'Hand model unavailable', fallback: true, track: 'ended' })
   })
   assert.deepEqual(external, [])
 })

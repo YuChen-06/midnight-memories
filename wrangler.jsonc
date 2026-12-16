@@ -4,6 +4,6 @@
   "previews": {},
   "workers_dev": true,
   "assets": {
-    "directory": "./dist"
+    "directory": "./dist-demo"
   }
 }

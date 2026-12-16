@@ -68,7 +68,8 @@ for (const [file, source] of guides) {
     assert.doesNotMatch(source, /```|~~~|\b(?:npm|npx|pnpm|yarn|wrangler|git clone|cp -R|CTM_CONTENT)\b/i)
     assert.doesNotMatch(source, /\b(?:pin|softgate|privateBuild|dist(?:-personal|-sample)?|deploy)\b|(?:private(?:\.example)?|public)\/|\.env\b|部署|口令|密码/i)
     assert.doesNotMatch(source, /skip[ -]?intro|跳过(?:开场|片头|入场|序章)/i)
-    assert.match(source, /\bMemories\b/)
+    assert.doesNotMatch(source, /\bMemories\b|pinch to choose|捏合选中|食指指向挂饰/)
+    assert.match(source, /Tab.*Enter|Tab.*Enter/)
   })
 }
 
@@ -89,5 +90,5 @@ test('Demo Wrangler config contains no private deployment settings', () => {
   }
   assert.ok(!/"(?:routes?|account_id|zone_id|vars|secrets)"\s*:|https?:\/\//i.test(source), 'Private deployment settings')
   assert.ok(config.workers_dev === true)
-  assert.ok(config.assets?.directory === './dist')
+  assert.ok(config.assets?.directory === './dist-demo')
 })

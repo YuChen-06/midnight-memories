@@ -13,9 +13,22 @@ interface Thumbnail {
   prints: Set<Mesh>
 }
 
-function fitPrint(print: Mesh, image: HTMLImageElement) {
-  const ratio = image.naturalWidth / image.naturalHeight || 1
-  print.scale.set(.88 * Math.min(1, ratio), .88 / 1.17 * Math.min(1, 1 / ratio), 1)
+function fitPrint(print: Mesh, image?: HTMLImageElement) {
+  const frame = print.parent
+  if (!frame) return
+  const ratio = image ? image.naturalWidth / image.naturalHeight || 1 : 1
+  const width = Math.min(1, ratio)
+  const height = Math.min(1, 1 / ratio)
+  if (frame.userData.anchor) {
+    const paperHeight = height + width * .085
+    frame.scale.set(.72 * width * 1.05, .72 * paperHeight, .72)
+    frame.position.y = -frame.scale.y / 2
+    print.scale.set(1 / 1.05, height / paperHeight, 1)
+    print.position.y = width * .0175 / paperHeight
+  } else {
+    print.scale.set(.88 * width, .88 * height / 1.17, 1)
+    print.position.y = .063
+  }
 }
 
 export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
@@ -23,7 +36,7 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
   const plane = new PlaneGeometry()
   const stock = new PlaneGeometry()
   stock.setAttribute('color', new Float32BufferAttribute([
-    .98, .93, .83, 1, .97, .91, .85, .77, .64, .97, .9, .79,
+    .88, .79, .65, .93, .86, .73, .68, .56, .42, .84, .74, .59,
   ], 3))
   const paper = new MeshBasicMaterial({ vertexColors: true })
   const gold = new MeshBasicMaterial({ color: 0xeac076 })
@@ -74,16 +87,16 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
     return entry
   }
 
-  function photo(memory: Memory) {
+  function photo(memory: Memory, anchor?: Vector3) {
     const { material, prints } = thumbnail(memory.thumbnail)
     const frame = new Mesh(stock, paper)
-    frame.scale.y = 1.17
+    if (anchor) frame.userData.anchor = anchor
+    else frame.scale.y = 1.17
     const image = new Mesh(plane, material)
-    image.scale.set(.88, .88 / 1.17, 1)
-    if (material.map) fitPrint(image, material.map.image as HTMLImageElement)
-    else prints.add(image)
-    image.position.set(0, .063, .01)
+    image.position.z = .01
     frame.add(image)
+    fitPrint(image, material.map?.image as HTMLImageElement | undefined)
+    if (!material.map) prints.add(image)
     frame.userData.memory = memory
     return frame
   }
@@ -148,25 +161,29 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
     root.add(badge)
     return badge
   })
-  const anchors = [.135, .265, .333, .407, .537, .58, .632, .678, .814, .949]
+  const anchors = [
+    [.135, .23], [.276, .16], [.323, .16], [.414, .33], [.537, .19],
+    [.584, .28], [.635, .28], [.667, .31], [.806, .34], [.949, .25],
+  ]
   const ornaments = featured.map((memory, index) => {
     const slot = index * (anchors.length - 1) / Math.max(1, featured.length - 1)
     const start = Math.floor(slot)
-    const fraction = anchors[start] + (anchors[Math.ceil(slot)] - anchors[start]) * (slot - start)
+    const [fraction, length] = anchors[start].map((value, axis) =>
+      MathUtils.lerp(value, anchors[Math.ceil(slot)][axis], slot - start))
     const hanger = new Group()
     attachments.push(attachToRibbon(path, fraction, hanger.position))
-    const offset = hanger.position.clone().setY(0).normalize().multiplyScalar(.82 + .10 * Math.sin(index * 2.1))
-    const frame = photo(memory)
+    const rest = hanger.position.clone()
+    const offset = rest.clone().setY(0)
+    const reach = Math.min(.82 + .1 * Math.sin(index * 2.1), 3.98 - offset.length())
+    offset.setLength(Math.max(0, reach)).setY(-length)
+    const frame = photo(memory, hanger.position)
     const clasp = new Mesh(clip, metal)
     const claspGlow = new Mesh(glowGeometry, new MeshBasicMaterial({
       color: 0xffd27d, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending,
     }))
-    const length = .21 + .16 * (.5 + .5 * Math.cos(index * 4))
-    offset.y = -length
     const cord = new CatmullRomCurve3([new Vector3(), offset.clone().multiplyScalar(.54)
       .setY(-length * .25), offset])
     const thread = new Mesh(new TubeGeometry(cord, 12, .007, 5), gold)
-    frame.userData.anchor = hanger.position
     clasp.scale.set(.078, .123, .055)
     clasp.position.z = .023
     clasp.rotation.y = -.22
@@ -174,12 +191,10 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
     claspGlow.scale.setScalar(.16)
     const pendulum = new Group()
     pendulum.position.copy(offset)
-    frame.position.y = -.425
-    frame.scale.multiplyScalar(.75)
     pendulum.add(frame, clasp, claspGlow)
     hanger.add(thread, pendulum)
     root.add(hanger)
-    return { hanger, frame, pendulum, clasp, claspGlow, lift: 0, swing: 0, velocity: 0 }
+    return { hanger, rest, frame, pendulum, clasp, claspGlow, lift: 0, swing: 0, velocity: 0 }
   })
   const direction = new Vector3()
   const hits = [...markers, ...ornaments.map(item => item.frame)]
@@ -213,7 +228,8 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
         ornament.velocity = ornament.swing = 0
       } else {
         const step = Math.min(.08, delta)
-        const breeze = .036 * Math.sin(time * .73 + index)
+        const drift = (hanger.position.x - ornament.rest.x) * direction.z - (hanger.position.z - ornament.rest.z) * direction.x
+        const breeze = .036 * Math.sin(time * .73 + index) + drift * .85
         ornament.velocity += (breeze - tilt * .65 * focus - ornament.swing) * 28 * step
         ornament.velocity *= Math.exp(-6 * step)
         ornament.swing += ornament.velocity * step

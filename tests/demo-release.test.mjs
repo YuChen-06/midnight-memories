@@ -25,7 +25,7 @@ test('public releases require the exact existing production mapping and single r
   for (const versions of [[], [stable, stable], [{ ...stable, percentage: 50 }], [{ ...stable, version_id: '' }]]) {
     assert.throws(() => verifyMapping([domain], versions))
   }
-  const config = { name: service, assets: { directory: './dist' }, workers_dev: true }
+  const config = { name: service, assets: { directory: './dist-demo' }, workers_dev: true }
   verifyConfig(config)
   for (const override of [{ name: 'other' }, { assets: { directory: './dist-personal' } }, { routes: [] }, { main: 'other.js' }]) {
     assert.throws(() => verifyConfig({ ...config, ...override }))
@@ -37,6 +37,7 @@ test('the demo inventory rejects extra files, links, private imports and changed
   context.after(() => rmSync(outDir, { recursive: true, force: true }))
   await build({ mode: 'demo', logLevel: 'silent', build: { outDir } })
   const files = inspectDemo(outDir)
+  assert.throws(() => inspectDemo(outDir, 'primary'), /Wrong experience/)
   assert.ok(files.has('demo/50-sm.webp') && files.has('three-license.txt'))
   const task = join(outDir, 'hand-v1/hand_landmarker.task')
   const model = readFileSync(task)
@@ -44,11 +45,15 @@ test('the demo inventory rejects extra files, links, private imports and changed
   assert.throws(() => inspectDemo(outDir), /Unreviewed hand asset/)
   writeFileSync(task, model)
   const extra = join(outDir, 'assets/extra-12345678.js')
-  for (const value of ['private/manifest.ts', 'https://example.org/photo', 'getUserMedia(navigator.mediaDevices)']) {
+  for (const value of ['private/manifest.ts', 'SoftAccessGate', 'local-track.mp3', 'pin=' + '0'.repeat(9), JSON.stringify({ pin: '1'.repeat(9) }), '/api/unlock', 'https://example.org/photo', 'getUserMedia(navigator.mediaDevices)']) {
     writeFileSync(extra, value)
     assert.throws(() => inspectDemo(outDir), /Private or remote/)
   }
   rmSync(extra)
+  const fake = join(outDir, 'assets/connect-fake1234.js')
+  writeFileSync(fake, 'navigator.mediaDevices.getUserMedia({video:true})')
+  assert.throws(() => inspectDemo(outDir), /Unexpected camera adapter/)
+  rmSync(fake)
   symlinkSync('../index.html', extra)
   assert.throws(() => inspectDemo(outDir), /link/)
   rmSync(extra)

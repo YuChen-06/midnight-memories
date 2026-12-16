@@ -1,6 +1,7 @@
 import { validateManifest } from '../content/manifest'
 import { type RuntimeConfig, validPin } from '../content/config'
 import { musicWidget } from '../features/music/widget'
+import { mountMusic } from '../features/music/MusicPlayer'
 
 export async function launch(signal: AbortSignal, config: RuntimeConfig) {
   const { experience } = config
@@ -31,30 +32,20 @@ export async function launch(signal: AbortSignal, config: RuntimeConfig) {
   const toggle = document.querySelector<HTMLButtonElement>('#music-toggle')!
   const { root, play, reset } = musicWidget(host, toggle, experience.music, signal)
   let dispose: (() => void) | undefined
-  async function open(event: MouseEvent) {
-    if (dispose || toggle.disabled) return
-    const playNow = event.currentTarget === play
-    toggle.disabled = play.disabled = true
-    try {
-      const { mountMusic } = await import('../features/music/MusicPlayer')
-      if (signal.aborted) return
-      reset()
-      dispose = mountMusic(root, experience.music, playNow)
-      root.querySelector('[data-action="close"]')!.addEventListener('click', () => {
-        dispose?.()
-        dispose = undefined
-        reset(true)
-        toggle.focus({ preventScroll: true })
-      }, { once: true })
-      const target = play.disabled ? toggle : play
-      target.focus({ preventScroll: true })
-    } catch {
-      reset()
-      toggle.title = 'Music unavailable. Try again.'
-    }
+  function open(event?: MouseEvent) {
+    if (dispose) return
+    reset()
+    dispose = mountMusic(root, experience.music, !event ? 'auto' : event.currentTarget === play ? 'play' : 'expand')
+    root.querySelector('[data-action="close"]')!.addEventListener('click', () => {
+      dispose?.()
+      dispose = undefined
+      reset(true)
+      toggle.focus({ preventScroll: true })
+    }, { once: true, signal })
   }
   toggle.addEventListener('click', open, { signal })
   play.addEventListener('click', open, { signal })
+  if (!experience.privateBuild) open()
   signal.addEventListener('abort', () => {
     dispose?.()
     toggle.disabled = false

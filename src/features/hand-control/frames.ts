@@ -16,6 +16,7 @@ function release(image?: HandFrame['image']) {
 }
 
 export function createFrameQueue(worker: HandControlWorkerPort, signal: AbortSignal, fail: (message: string) => void) {
+  let first = true
   let latest = -Infinity
   let busy: number | undefined
   let pending: HandFrame | undefined
@@ -28,7 +29,8 @@ export function createFrameQueue(worker: HandControlWorkerPort, signal: AbortSig
 
   function send(frame: HandFrame) {
     busy = frame.timestamp
-    timeout = setTimeout(() => fail('Hand detection timed out'), 5000)
+    timeout = setTimeout(() => fail('Hand detection timed out'), first ? 15000 : 5000)
+    first = false
     try {
       const { image } = frame
       worker.postMessage(frame, ['data' in image ? image.data.buffer : image])
@@ -68,27 +70,39 @@ export function createFrameQueue(worker: HandControlWorkerPort, signal: AbortSig
 
 export async function capture(
   stream: MediaStream, signal: AbortSignal, submit: ReturnType<typeof createFrameQueue>['submit'],
-  fail: (message: string) => void,
+  fail: (message: string) => void, preview?: HTMLVideoElement,
 ) {
   const stop = () => {
     for (const track of stream.getTracks()) track.stop()
   }
-  if (signal.aborted) return stop()
+  if (signal.aborted) {
+    stop()
+    return
+  }
   signal.addEventListener('abort', stop, { once: true })
   const [track] = stream.getVideoTracks()
-  if (!track || track.readyState === 'ended') return fail('Video unavailable')
+  if (!track || track.readyState === 'ended') {
+    fail('Video unavailable')
+    return
+  }
   track.addEventListener('ended', () => fail('Video ended'), { signal })
-  const video = document.createElement('video')
-  let callback: number
+  const video = preview ?? document.createElement('video')
+  let callback: number | undefined
+  const startup = setTimeout(() => fail('Video unavailable'), 15000)
   signal.addEventListener('abort', () => {
-    video.cancelVideoFrameCallback?.(callback)
+    clearTimeout(startup)
+    if (callback !== undefined) video.cancelVideoFrameCallback(callback)
     video.pause()
     video.srcObject = null
+    preview?.parentElement?.removeAttribute('data-streaming')
   }, { once: true })
+  video.addEventListener('error', () => fail('Video unavailable'), { signal })
   video.muted = video.playsInline = true
   video.srcObject = stream
   await video.play()
+  clearTimeout(startup)
   if (signal.aborted) return
+  preview?.parentElement?.setAttribute('data-streaming', '')
   let last = -Infinity
   let lastMediaTime = -Infinity
   async function next(timestamp: number, metadata: VideoFrameCallbackMetadata) {
@@ -104,5 +118,5 @@ export async function capture(
       fail('Video capture failed')
     }
   }
-  callback = video.requestVideoFrameCallback(next)
+  return () => { callback = video.requestVideoFrameCallback(next) }
 }

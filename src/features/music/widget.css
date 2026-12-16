@@ -1,37 +1,45 @@
 #music {
   position: fixed;
-  inset: calc(var(--top) + 72px) var(--right) var(--bottom) var(--left);
+  inset: var(--top) var(--right) var(--bottom) var(--left);
   z-index: 2;
   pointer-events: none;
 }
 .music-player {
   position: absolute;
   inset: 0 auto auto 0;
-  width: min(310px, calc(100% - 52px));
+  width: min(310px, 100%);
   max-height: 100%;
   padding: 4px;
   overflow: auto;
   overscroll-behavior: contain;
   pointer-events: auto;
-  border: 1px solid #d0e4ff40;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pinch-zoom;
+  border: 1px solid #d0e4ff42;
+  border-top-color: #f7fcff7a;
+  border-bottom-color: #020a1866;
   border-radius: 24px;
   background: radial-gradient(ellipse at 14% -35%, #dff6ff36, transparent 60%),
-    linear-gradient(145deg, #1a3049, #081528 75%);
-  box-shadow: inset 0 1px 0 #fff3, inset 0 -1px 3px #accff315, 0 8px 26px #0004;
+    linear-gradient(145deg, #1a3049db, #081528e0 75%);
+  box-shadow: inset 0 1px 0 #fff2, inset 0 -2px 4px #01091833, 0 8px 26px #0003;
 }
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+@supports (backdrop-filter: blur(1px)) {
   .music-player {
-    background: radial-gradient(ellipse at 14% -35%, #dff6ff36, transparent 60%),
-      linear-gradient(145deg, #19334abd, #071426cf 75%);
-    -webkit-backdrop-filter: blur(14px) saturate(125%);
-    backdrop-filter: blur(14px) saturate(125%);
+    background: linear-gradient(150deg,#32557561,#061326ac);
+    backdrop-filter: blur(11px) saturate(128%);
   }
 }
+@media (prefers-reduced-transparency: reduce), (update: slow) {
+  .music-player { background: #102339ed; backdrop-filter: none }
+}
 .music-player[data-collapsed='true'] {
-  width: min(258px, calc(100% - 52px));
+  width: min(242px, 100%);
   border-radius: 30px;
 }
-.music-player[data-snap] { transition: transform .26s cubic-bezier(.2,.75,.25,1) }
+.music-player[data-dragging] { cursor: grabbing }
 .music-player__head { display: flex; align-items: center }
 .music-player button {
   flex: none;
@@ -45,14 +53,6 @@
 .music-player button:is(:hover, :focus-visible, [aria-pressed='true']) { color: var(--gold) }
 .music-player button:focus-visible { outline-offset: -2px }
 .music-player button:disabled { opacity: .55; cursor: default }
-.music-player [data-action='drag'] {
-  touch-action: none;
-  user-select: none;
-  cursor: grab;
-  color: #b8cbe0;
-}
-.music-player [data-action='drag'] svg { stroke-width: 2.8 }
-.music-player[data-dragging] [data-action='drag'] { cursor: grabbing }
 .music-player button[data-action='play'] {
   background: linear-gradient(140deg, #fff0c8, var(--gold) 55%, #d3a461);
   color: #081526;
@@ -62,11 +62,9 @@
 .music-player button[data-action='play']:enabled:hover { background: #ffebbd }
 #music #music-toggle {
   position: static;
-  flex: 1;
-  min-width: 0;
+  width: 44px;
   height: 44px;
-  padding: 0 7px 0 10px;
-  gap: 2px;
+  padding: 0;
   border: 0;
   border-radius: 20px;
   background: transparent;
@@ -78,15 +76,19 @@
 .music-player:not([data-closed]) #music-toggle[aria-expanded='false'] svg { transform: rotate(180deg) }
 .music-player[data-closed] { width: 46px; padding: 0 }
 .music-player[data-closed] :is([data-action], .music-player__meta) { display: none }
-.music-player[data-closed] #music-toggle { padding: 0 }
 .music-player[data-closed] #music-toggle svg { width: 20px }
 .music-player__meta {
+  padding-left: 10px;
   min-width: 0;
   flex: 1;
   display: grid;
+  align-content: center;
+  min-height: 44px;
   gap: 2px;
   text-align: left;
+  text-shadow: 0 1px 4px #000a;
 }
+.music-player__meta:focus-visible { outline: 2px solid var(--gold); border-radius: 10px }
 .music-player strong, .music-player [role='status'] {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -94,7 +96,7 @@
 }
 .music-player strong { font: 600 19px/1.1 var(--serif) }
 .music-player[data-collapsed='true'] strong { font: 500 13px/1.3 'DM Sans', sans-serif }
-.music-player [role='status'] { font-size: 11px; color: #c2d4ea }
+.music-player [role='status'] { font-size: 12px; color: #deebff }
 .music-player [role='status']:empty { display: none }
 @media (max-width: 360px) {
   .music-player strong { font-size: 15px }

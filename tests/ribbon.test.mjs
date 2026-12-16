@@ -5,6 +5,7 @@ import { createRibbon, RibbonFrame, RibbonStyleRegistry } from '../src/scene/rib
 import { createOrnaments } from '../src/scene/ornaments/ornaments.ts'
 import { createLetterOrnament } from '../src/scene/ornaments/LetterOrnament.ts'
 import { createStar } from '../src/scene/tree/star.ts'
+import { demo } from '../src/content/demo.ts'
 
 function run(ribbon, quality, frames, rate = 60) {
   for (let tick = 1; tick <= frames; tick++) ribbon.update(1 / rate, tick / rate, quality)
@@ -104,7 +105,7 @@ test('intro can reverse while moving and repeated teardown releases every GPU re
   assert.equal(new Set(disposed).size, 5)
 })
 
-test('marker, photo cord and letter follow the moving path without replacing the pick targets', context => {
+function mockCanvas(context) {
   const gradient = { addColorStop() {} }
   const brush = new Proxy({}, { get: () => () => gradient })
   globalThis.document = { createElement: () => ({ getContext: () => brush }) }
@@ -115,6 +116,10 @@ test('marker, photo cord and letter follow the moving path without replacing the
     delete globalThis.Image
     delete globalThis.Path2D
   })
+}
+
+test('marker, photo cord and letter follow the moving path without replacing the pick targets', context => {
+  mockCanvas(context)
   const ribbon = createRibbon()
   const memory = { id: 'sample', featured: true, thumbnail: 'sample.webp' }
   const camera = new PerspectiveCamera()
@@ -133,10 +138,95 @@ test('marker, photo cord and letter follow the moving path without replacing the
   assert.deepEqual(marker.position, ribbon.path.getPoint(.077 - .08 * Math.exp(-(.55 ** 2) / .04)))
   assert.equal(letter.hit.userData.anchor, letter.root.position)
   assert.deepEqual(letter.root.position, ribbon.path.getPoint(.36))
-  const [star] = createStar().children
+  const shade = letter.hit.material.color.r
+  letter.update(camera, 80 / 60, true, 1)
+  assert.ok(letter.hit.material.color.r > shade)
+  letter.root.traverse(object => assert.ok(!object.isSprite))
+  ornaments.dispose()
+  ribbon.dispose()
+})
+
+test('the star has outward-facing facets and solid edges at quarter turn', context => {
+  mockCanvas(context)
+  const [star, halo] = createStar().children
   star.geometry.computeBoundingBox()
   const { min, max } = star.geometry.boundingBox
   assert.ok(max.z > .1 && min.z < -.1 && max.y < .35)
+  assert.ok(halo.scale.x < 2)
+  const { index, attributes: { position } } = star.geometry
+  for (let start = 0; start < index.count; start += 3) {
+    const [first, second, third] = [0, 1, 2].map(offset =>
+      new Vector3().fromBufferAttribute(position, index.getX(start + offset)))
+    assert.ok(second.sub(first).cross(third.sub(first)).dot(first) > 0)
+  }
+})
+
+test('hanging paper follows the decoded aspect without moving the clasp or resizing gallery cards', context => {
+  const requests = []
+  globalThis.Image = class { constructor() { requests.push(this) } }
+  context.after(() => { delete globalThis.Image })
+  const ribbon = createRibbon()
+  const memories = demo.memories.filter(memory => memory.featured).slice(0, 3)
+  const ornaments = createOrnaments({ groups: [], memories }, ribbon.path)
+  for (const [index, ratio] of [1, .6, 1.6].entries()) {
+    const card = ornaments.photo(memories[index])
+    card.scale.set(.4, .468, .4)
+    const request = requests[index]
+    request.naturalWidth = ratio * 100
+    request.naturalHeight = 100
+    request.onload(new Event('load'))
+    assert.equal(card.scale.y, .468)
+    const frame = ornaments.hits[index]
+    const print = frame.children[0]
+    const width = print.scale.x * frame.scale.x
+    assert.ok(Math.abs(width / (print.scale.y * frame.scale.y) - ratio) < 1e-8)
+    assert.ok(Math.abs((frame.scale.x - width) / width / 2 - .025) < 1e-8)
+    assert.ok(Math.abs((.5 + print.position.y - print.scale.y / 2) * frame.scale.y / width - .06) < 1e-8)
+    assert.equal(frame.position.y + frame.scale.y / 2, 0)
+  }
+  ornaments.dispose()
+  ribbon.dispose()
+})
+
+test('default tree keeps every pick target clear and cords on the rendered strip', context => {
+  mockCanvas(context)
+  const ribbon = createRibbon()
+  const ornaments = createOrnaments(demo, ribbon.path)
+  const letter = createLetterOrnament(ribbon.path)
+  const camera = new PerspectiveCamera(36, 1440 / 900, .1, 65)
+  camera.position.set(0, .48, 15.2)
+  camera.lookAt(0, -.71, 0)
+  camera.updateMatrixWorld()
+  const { position } = ribbon.mesh.geometry.attributes
+  for (let tick = 0; tick <= 360; tick++) {
+    const time = tick / 60
+    ribbon.update(tick ? 1 / 60 : 0, time, 'high')
+    ornaments.update(camera, time, undefined, undefined, false, 1 / 60)
+    letter.update(camera, time, false, 1)
+    if (tick % 30) continue
+    const boxes = []
+    for (const target of [...ornaments.hits, letter.hit]) {
+      const anchor = target.userData.anchor ?? target.position
+      let distance = Infinity
+      for (let index = 0; index < position.count; index += 4) {
+        const center = new Vector3()
+        for (let corner = 0; corner < 4; corner++) center.add(new Vector3().fromBufferAttribute(position, index + corner))
+        distance = Math.min(distance, center.multiplyScalar(.25).distanceTo(anchor))
+      }
+      assert.ok(distance < .09)
+      const { width, height } = target.geometry.parameters
+      const corners = [-.5, .5].flatMap(left => [-.5, .5].map(top =>
+        target.localToWorld(new Vector3(width * left, height * top, 0)).project(camera)))
+      const horizontal = corners.map(point => point.x)
+      const vertical = corners.map(point => point.y)
+      const box = [Math.min(...horizontal), Math.min(...vertical), Math.max(...horizontal), Math.max(...vertical)]
+      assert.ok(box.every(value => Math.abs(value) < 1))
+      for (const other of boxes) {
+        assert.ok(box[0] > other[2] || box[2] < other[0] || box[1] > other[3] || box[3] < other[1])
+      }
+      boxes.push(box)
+    }
+  }
   ornaments.dispose()
   ribbon.dispose()
 })

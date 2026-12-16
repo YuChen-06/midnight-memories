@@ -99,11 +99,6 @@ export function mountLivePhoto(host: HTMLElement, memory: LivePhotoMemory | Moti
     }
   }
 
-  function releaseHold() {
-    if (holding) suspend()
-  }
-  host.addEventListener('holdstart', () => play(true), { signal })
-  host.addEventListener('holdend', releaseHold, { signal })
   host.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0 || pointer !== undefined) return
     suppressClick = false
@@ -118,7 +113,7 @@ export function mountLivePhoto(host: HTMLElement, memory: LivePhotoMemory | Moti
     if (event.pointerId !== pointer) return
     pointer = undefined
     clearTimeout(timer)
-    releaseHold()
+    if (holding) suspend()
   }
   window.addEventListener('pointerup', pointerEnd, { signal })
   window.addEventListener('pointercancel', pointerEnd, { signal })

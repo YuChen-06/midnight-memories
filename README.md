@@ -16,8 +16,8 @@ Both the main experience and the GitHub Pages mirror use synthetic media and fic
 
 - Drag to rotate and pinch or scroll to zoom. Select a gold symbol to open an album, then select it again to return.
 - Open a print, browse with **←** and **→**, and press **Esc** to close. Select the envelope to read the letter.
-- Use **Tab** and **Enter** to open **Memories** for keyboard access or when WebGL is unavailable. Music starts only when you choose **Play**.
-- For optional hand control, choose the hand icon and **Enable Hand Control**. Point to explore, pinch to choose, or move an open palm to rotate. Camera images stay on your device.
+- Use **Tab** and **Enter** to reach the album index for keyboard access or when WebGL is unavailable. The public demo attempts a quiet music start and keeps the player available when the browser requires a gesture.
+- For optional hand control, choose the hand icon and **Enable Hand Control**. An open palm gently stirs the nearby starlight. Hand input does not select photos or operate controls, and camera images stay on your device.
 
 ## Credits
 

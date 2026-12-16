@@ -21,6 +21,10 @@ const segments = 240
 const anchorStride = 24
 const maxOffset = .055
 
+function radiusAt(fraction: number) {
+  return .19 + fraction * (settings.radius + .28)
+}
+
 export class RibbonPath extends CatmullRomCurve3 {
   declare needsUpdate: boolean
 
@@ -28,7 +32,7 @@ export class RibbonPath extends CatmullRomCurve3 {
     super(Array.from({ length: segments + 1 }, (_, index) => {
       const fraction = index / segments
       const angle = (settings.turns * fraction - .25) * Math.PI * 2
-      const radius = .19 + fraction * (settings.radius + .28)
+      const radius = radiusAt(fraction)
       const height = settings.height * (.48 - .94 * fraction) - Math.cos(angle) * (.065 + fraction * .24)
       return new Vector3(Math.sin(angle) * radius, height, Math.cos(angle) * radius)
     }))
@@ -41,7 +45,8 @@ export class RibbonPath extends CatmullRomCurve3 {
     this.getPoint(Math.min(1, fraction + .0001), tangent).sub(normal).normalize()
     normal.copy(position).setY(0).normalize()
     binormal.crossVectors(tangent, normal).normalize()
-    binormal.applyAxisAngle(tangent, .25 + .47 * Math.sin(fraction * 30) + .11 * Math.cos(fraction * 57))
+    const twist = 1.1 * (Math.hypot(position.x, position.z) - radiusAt(fraction))
+    binormal.applyAxisAngle(tangent, .25 + .47 * Math.sin(fraction * 30) + .11 * Math.cos(fraction * 57) + twist)
     normal.crossVectors(binormal, tangent).normalize()
     return frame
   }
@@ -52,6 +57,7 @@ export function createSimulation(path: RibbonPath, config: RibbonSimulationConfi
   const rest = nodes.map(point => point.clone())
   const previous = nodes.map(point => point.clone())
   const radial = rest.map(point => point.clone().setY(0).normalize())
+  const freedom = rest.map((_, index) => Math.sin(index % anchorStride * Math.PI / anchorStride))
   const lengths = [1, 2].map(stride => rest.slice(stride).map((point, index) => point.distanceTo(rest[index])))
   const offset = new Vector3()
   const velocity = new Vector3()
@@ -64,12 +70,13 @@ export function createSimulation(path: RibbonPath, config: RibbonSimulationConfi
       if (index % anchorStride === 0) continue
       const node = nodes[index]
       const phase = index / segments * 37 - time * 1.65
-      const pressure = config.wind * (Math.sin(phase) + .32 * Math.sin(phase * 1.7 + time))
+      const wind = config.wind * freedom[index]
+      const pressure = wind * (1.22 * Math.sin(phase) + .32 * Math.sin(phase * 1.7 + time))
       velocity.subVectors(node, previous[index]).multiplyScalar(drag)
       previous[index].copy(node)
       offset.subVectors(rest[index], node).multiplyScalar(config.stiffness)
       offset.addScaledVector(radial[index], pressure)
-      offset.y += config.wind * .64 * Math.cos(phase) - config.gravity
+      offset.y += wind * .54 * Math.cos(phase) - config.gravity
       node.add(velocity).addScaledVector(offset, interval * interval)
     }
 

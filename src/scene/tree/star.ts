@@ -7,9 +7,9 @@ import { settings } from '../../config/scene.ts'
 export function createStar() {
   const group = new Group()
   group.position.y = settings.height / 2 + .32
-  const vertices = [0, 0, .124, 0, 0, -.124]
+  const vertices = [0, 0, .139, 0, 0, -.139]
   const faces: number[] = []
-  for (const [ring, depth] of [.024, .009, -.009, -.024].entries()) {
+  for (const [ring, depth] of [.048, .028, -.028, -.048].entries()) {
     for (let index = 0; index < 10; index++) {
       const angle = index * Math.PI / 5
       const radius = (index % 2 ? .146 : .326) * (ring === 0 || ring === 3 ? .9 : 1)
@@ -24,9 +24,10 @@ export function createStar() {
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3))
   geometry.setIndex(faces)
+  geometry.computeVertexNormals()
   const star = new Mesh(geometry, new MeshStandardMaterial({
-    color: 0xffdc90, emissive: 0xffab46, emissiveIntensity: .32,
-    metalness: .5, roughness: .36, flatShading: true,
+    color: 0xffdc90, emissive: 0xffab46, emissiveIntensity: .2,
+    metalness: .54, roughness: .38, flatShading: true,
   }))
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 512
@@ -55,8 +56,8 @@ export function createStar() {
   const map = new CanvasTexture(canvas)
   map.colorSpace = SRGBColorSpace
   const halo = new Sprite(new SpriteMaterial({ map, blending: AdditiveBlending, depthWrite: false }))
-  halo.position.z = -.13
-  halo.scale.setScalar(2.45)
+  halo.material.opacity = .62
+  halo.scale.setScalar(1.72)
   group.add(star, halo)
   return group
 }

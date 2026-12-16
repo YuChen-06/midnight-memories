@@ -33,7 +33,7 @@ test('a missing track never assigns an audio source', async () => {
   const { player, audio, statuses } = track({ src: '' })
   await player.toggle()
   assert.equal(audio.src, undefined)
-  assert.match(statuses.at(-1), /No track/)
+  assert.match(statuses.at(-1), /暂无音乐/)
 })
 
 test('zero volume and disabled repeat survive initialization, unmute restores volume', () => {
@@ -51,13 +51,13 @@ test('a rejected play can retry and late failures cannot overwrite a newer statu
   const { audio, player, statuses } = track()
   audio.play = async () => { throw new Error() }
   await player.toggle()
-  assert.match(statuses.at(-1), /retry/)
+  assert.match(statuses.at(-1), /重试/)
   const pending = player.toggle()
   audio.dispatchEvent(new Event('error'))
   await pending
-  assert.match(statuses.at(-1), /unavailable/)
+  assert.match(statuses.at(-1), /加载失败/)
   audio.dispatchEvent(new Event('playing'))
-  assert.equal(statuses.at(-1), 'Playing')
+  assert.equal(statuses.at(-1), '播放中')
 })
 
 test('disposal cancels native events and pending rejection feedback', async () => {
@@ -69,4 +69,66 @@ test('disposal cancels native events and pending rejection feedback', async () =
   audio.dispatchEvent(new Event('error'))
   await pending
   assert.equal(statuses.length, count)
+})
+
+test('autoplay starts low once, and manual volume or pause overrides a slow start', async () => {
+  const { audio, player } = track()
+  const ready = Promise.withResolvers()
+  let calls = 0
+  audio.play = () => {
+    calls++
+    audio.paused = false
+    return ready.promise
+  }
+  const pending = player.autoplay()
+  assert.ok(audio.volume > 0 && audio.volume < .1)
+  assert.equal(player.volume, .6)
+  await player.autoplay()
+  await player.retryAutoplay()
+  player.setVolume(.25)
+  ready.resolve()
+  await pending
+  assert.equal(audio.volume, .25)
+  await player.toggle()
+  await player.retryAutoplay()
+  assert.ok(audio.paused)
+  assert.equal(calls, 1)
+  player.dispose()
+})
+
+test('only a policy refusal allows one automatic retry; mute, volume and close cancel it', async () => {
+  for (const action of ['retry', 'mute', 'volume', 'dispose', 'error']) {
+    const { audio, player, statuses } = track()
+    let calls = 0
+    audio.play = async () => {
+      calls++
+      throw new DOMException('', action === 'error' ? 'NotSupportedError' : 'NotAllowedError')
+    }
+    await player.autoplay()
+    assert.ok(audio.paused)
+    assert.match(statuses.at(-1), action === 'error' ? /加载失败/ : /已暂停/)
+    if (action === 'mute') player.toggleMute()
+    if (action === 'volume') player.setVolume(.3)
+    if (action === 'dispose') player.dispose()
+    await player.retryAutoplay()
+    await player.retryAutoplay()
+    assert.equal(calls, action === 'retry' ? 2 : 1)
+    player.dispose()
+  }
+})
+
+test('manual adjustment during a pending policy decision prevents any later retry', async () => {
+  const { audio, player } = track()
+  let calls = 0
+  audio.play = async () => {
+    calls++
+    throw new DOMException('', 'NotAllowedError')
+  }
+  const pending = player.autoplay()
+  player.toggleMute()
+  player.toggleMute()
+  await pending
+  await player.retryAutoplay()
+  assert.equal(calls, 1)
+  player.dispose()
 })

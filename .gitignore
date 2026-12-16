@@ -1,5 +1,7 @@
 node_modules/
 dist/
+dist-primary/
+dist-demo/
 dist-personal/
 dist-sample/
 .ctm-personal.sha256

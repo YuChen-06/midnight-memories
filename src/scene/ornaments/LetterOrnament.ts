@@ -1,7 +1,7 @@
 import {
-  AdditiveBlending, BoxGeometry, CanvasTexture, CatmullRomCurve3, CylinderGeometry, Group, MathUtils,
-  Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Shape, ShapeGeometry, Sprite,
-  SpriteMaterial, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3, type PerspectiveCamera,
+  BoxGeometry, CanvasTexture, CatmullRomCurve3, CylinderGeometry, Group, MathUtils,
+  Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Shape, ShapeGeometry,
+  SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3, type PerspectiveCamera,
 } from 'three'
 import { seeded } from '../../config/scene.ts'
 import { attachToRibbon } from '../ribbon/attachment.ts'
@@ -9,10 +9,10 @@ import { attachToRibbon } from '../ribbon/attachment.ts'
 export function createLetterOrnament(path: CatmullRomCurve3) {
   const root = new Group()
   const updateAttachment = attachToRibbon(path, .36, root.position)
-  const anchor = root.position.clone().setY(0).normalize().multiplyScalar(.78).setY(-.34)
+  const anchor = root.position.clone().setY(0).normalize().multiplyScalar(.69).setY(-.39)
   const cord = new CatmullRomCurve3([new Vector3(), anchor.clone().multiplyScalar(.55).setY(-.09), anchor])
   const gold = new MeshStandardMaterial({
-    color: 0xffda87, emissive: 0xb46b1a, metalness: .52, roughness: .3,
+    color: 0xe0b265, metalness: .42, roughness: .55,
   })
   const thread = new Mesh(new TubeGeometry(cord, 12, .009, 6), gold)
   const pendant = new Group()
@@ -57,6 +57,7 @@ export function createLetterOrnament(path: CatmullRomCurve3) {
   ink.fillStyle = '#6b361e80'
   ink.shadowColor = '#672f20aa'
   ink.shadowBlur = 12
+  ink.fillRect(228, 0, 56, 18)
   ink.beginPath()
   ink.arc(256, 190, 68, 0, Math.PI * 2)
   ink.fill()
@@ -68,7 +69,7 @@ export function createLetterOrnament(path: CatmullRomCurve3) {
   const layers = new Mesh(new BoxGeometry(1.04, .68, .04), new MeshBasicMaterial({ color: 0xc39960 }))
   layers.position.z = -.021
   const wax = new Mesh(new CylinderGeometry(.138, .145, .045, 32), new MeshStandardMaterial({
-    color: 0xab2437, emissive: 0x580619, roughness: .38,
+    color: 0xab2437, roughness: .48,
   }))
   wax.rotation.x = Math.PI / 2
   wax.position.set(0, -.044, .023)
@@ -83,21 +84,7 @@ export function createLetterOrnament(path: CatmullRomCurve3) {
   }
   rim.add(new Mesh(new ShapeGeometry(star), new MeshBasicMaterial({ color: 0xffe6a6 })))
   hit.add(layers, wax, rim)
-  const halo = document.createElement('canvas')
-  halo.width = halo.height = 128
-  const brush = halo.getContext('2d')!
-  const glow = brush.createRadialGradient(64, 64, 0, 64, 64, 64)
-  glow.addColorStop(0, '#fff5bd')
-  glow.addColorStop(.44, '#ffca7080')
-  glow.addColorStop(1, '#ffb84d00')
-  brush.fillStyle = glow
-  brush.fillRect(0, 0, 128, 128)
-  const light = new Sprite(new SpriteMaterial({
-    map: new CanvasTexture(halo), depthWrite: false, blending: AdditiveBlending,
-  }))
-  light.scale.set(2.45, 1.98, 1)
-  light.position.z = -.07
-  hit.add(light)
+  pendant.scale.setScalar(.75)
   pendant.add(hit)
 
   function update(camera: PerspectiveCamera, time: number, hovered: boolean, amount: number) {
@@ -107,8 +94,7 @@ export function createLetterOrnament(path: CatmullRomCurve3) {
     pendant.quaternion.copy(camera.quaternion)
     pendant.rotateZ(-.1 + .064 * Math.sin(time * 1.08))
     pendant.rotateY(.12 + .085 * Math.sin(time * .76))
-    pendant.scale.setScalar(hovered ? .83 : .75)
-    light.material.opacity = hovered ? .58 : .14 + .024 * Math.sin(time * 1.65)
+    hit.material.color.setScalar(hovered ? 1 : .88)
   }
   return { root, hit, update }
 }

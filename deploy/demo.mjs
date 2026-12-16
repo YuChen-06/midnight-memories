@@ -16,7 +16,7 @@ function requireCheck(condition, reason) {
 }
 
 export function verifyConfig(value) {
-  requireCheck(value.name === worker && value.assets?.directory === './dist' &&
+  requireCheck(value.name === worker && value.assets?.directory === './dist-demo' &&
     Object.keys(value.assets).length === 1 && value.workers_dev === true &&
     Object.keys(value).every(key => ['name', 'compatibility_date', 'assets', 'previews', 'workers_dev'].includes(key)) &&
     !Object.keys(value.previews ?? {}).length, 'Unexpected Worker settings')
@@ -30,7 +30,8 @@ export function verifyMapping(domains, versions) {
   return versions[0].version_id
 }
 
-export function inspectDemo(root = 'dist') {
+export function inspectDemo(root = 'dist', target = 'pages') {
+  requireCheck(['pages', 'demo', 'primary'].includes(target), 'Unknown target')
   requireCheck(sha(read('src/content/demo.ts')) === 'aa20a0ad7507e8a7a93bbf2f38eee729867c7b7a8e03d1bf5ca48f65acbeee06' &&
     sha(read('src/content/experience.ts')) === 'fcb75ec9c8e5a7bce1622d26ef96422529874654737460d619aeaf14e71390f5', 'Unreviewed demo content')
   const files = new Map()
@@ -60,7 +61,7 @@ export function inspectDemo(root = 'dist') {
           requireCheck(!/getUserMedia|mediaDevices/i.test(text), 'Private or remote reference')
         }
         if (path !== '_headers' && !path.startsWith('assets/hand.worker-')) requireCheck(!text.includes('hand_landmarker'), 'Unexpected model reference')
-        requireCheck(!/dist-personal|private\/|SoftAccessGate|BEGIN [A-Z ]*PRIVATE KEY|Bearer\s+[\w.-]{12}|(?:ghp_|github_pat_|AKIA)[\w-]{12}|["']?\bpin["']?\s*[:=]\s*["']?\d{6}|https?:\/\/(?!www\.w3\.org\/|gsap\.com\b|local\.invalid\b)/i.test(text), 'Private or remote reference')
+        requireCheck(!/local-track\.mp3|dist-personal|private\/|SoftAccessGate|PRIMARY_PIN|SESSION_SECRET|\/api\/unlock|BEGIN [A-Z ]*PRIVATE KEY|Bearer\s+[\w.-]{12}|(?:ghp_|github_pat_|AKIA)[\w-]{12}|["']?\bpin["']?\s*[:=]\s*["']?\d{6,}|https?:\/\/(?!www\.w3\.org\/|gsap\.com\b|local\.invalid\b)/i.test(text), 'Private or remote reference')
       }
     }
     files.set(path, sha(bytes))
@@ -68,8 +69,14 @@ export function inspectDemo(root = 'dist') {
   requireCheck(media.digest('hex') === '5d8eb88149265010e013dbdf8aa3e8864c50bff447adcf4af2f277bc0a5a7c7e', 'Unreviewed demo media')
   const html = read(`${root}/index.html`)
   for (const file of handAssets.keys()) requireCheck(files.has(`hand-v1/${file}`), 'Missing hand asset')
-  requireCheck(!/hand-v1\/|connect-|hand\.worker-|apple-livephotoskit/i.test(html), 'Unexpected preload')
+  const primary = target === 'primary'
+  requireCheck(html.includes('name="experience" content="primary"') === primary, 'Wrong experience target')
+  const adapters = [...files.keys()].filter(path => /^assets\/connect-[\w-]{8}\.js$/.test(path))
+  requireCheck(adapters.length === 1 && html.includes(`href="./${adapters[0]}"`) &&
+    read(`${root}/${adapters[0]}`).includes('getUserMedia'), 'Unexpected camera adapter')
+  requireCheck(!/hand-v1\/|hand\.worker-|apple-livephotoskit/i.test(html), 'Unexpected preload')
   const entry = html.match(/src="\.\/(assets\/index-[\w-]+\.js)"/)?.[1]
+  requireCheck(files.has(entry) && read(`${root}/${entry}`).includes('/api/logout') === primary, 'Wrong session contract')
   requireCheck(files.has(entry) && read(`${root}/${entry}`).includes('The Porch Light') &&
     !/noindex/i.test(html) && read(`${root}/robots.txt`) === 'User-agent: *\nAllow: /\n' &&
     read(`${root}/_headers`).includes('camera=(self), microphone=(), geolocation=()'), 'Unexpected public entry')
@@ -101,22 +108,6 @@ function status(account) {
   return verifyMapping(domains.result, deployment.versions)
 }
 
-async function request(path, missing = false) {
-  const response = await fetch(`https://${hostname}/${path}`, {
-    redirect: 'error', signal: AbortSignal.timeout(20000), cache: 'no-store',
-  })
-  const cache = response.headers.get('cache-control') ?? ''
-  if (missing) {
-    await response.body?.cancel()
-    requireCheck(response.status === 404 && !cache.includes('immutable'), 'Incorrect missing asset policy')
-    return
-  }
-  requireCheck(response.ok, 'Unhealthy public response')
-  if (!path) requireCheck(cache.includes('must-revalidate') && cache.includes('max-age=0'), 'HTML cache mismatch')
-  if (/^(assets|hand-v1)\//.test(path)) requireCheck(cache.includes('immutable') && cache.includes('31536000'), 'Asset cache mismatch')
-  return Buffer.from(await response.arrayBuffer())
-}
-
 async function retry(action) {
   for (let attempt = 0; ; attempt++) {
     try { return await action() } catch (error) {
@@ -132,46 +123,29 @@ export function withoutEdgeScripts(html) {
     .replace(/\s*<\/body>/, '</body>').trim()
 }
 
-async function health(files) {
-  const html = withoutEdgeScripts(read('dist/index.html'))
-  await retry(async () => {
-    requireCheck(withoutEdgeScripts((await request('')).toString()) === html, 'HTML mismatch')
-    const response = await fetch(`https://${hostname}/`, { method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(20000) })
-    requireCheck(response.headers.get('permissions-policy')?.includes('camera=(self), microphone=()'), 'Camera policy mismatch')
-  })
-  await retry(() => request('assets/unknown-demo-chunk.js', true))
-  await retry(() => request('hand-v1/missing.wasm', true))
-  const remaining = [...files.keys()].filter(path => !['_headers', 'index.html'].includes(path))
-  await Promise.all(Array.from({ length: 5 }, async () => {
-    while (remaining.length) {
-      const path = remaining.pop()
-      await retry(async () => {
-        const bytes = await request(path)
-        if (path === 'robots.txt' && bytes.includes('# BEGIN Cloudflare Managed content')) {
-          const rules = bytes.toString().split('# END Cloudflare Managed Content')
-          requireCheck(rules.length === 2 && rules[0].includes('Allow: /') &&
-            (!rules[1].trim() || rules[1].trim() === read('dist/robots.txt').trim()), 'Unexpected managed robots policy')
-        } else requireCheck(sha(bytes) === files.get(path), `Asset mismatch ${path}`)
-      })
-    }
-  }))
+export function inventory(target) {
+  const root = target === 'pages' ? 'dist' : `dist-${target}`
+  const files = inspectDemo(root, target)
+  return { target, commit: git('rev-parse', 'HEAD'), lock: sha(readFileSync('package-lock.json')),
+    files: files.size, digest: sha(JSON.stringify([...files])) }
 }
 
 async function main() {
-  const publish = process.argv[2] === '--publish'
-  requireCheck(process.argv.length === (publish ? 3 : 2), 'Unexpected arguments')
+  const option = process.argv[2]
+  requireCheck(process.argv.length <= 3 && [undefined, '--check-built', '--status', '--pages'].includes(option),
+    'Static publishing disabled: primary requires server authorization')
+  if (option === '--pages') return console.log(inventory('pages'))
   verifyConfig(JSON.parse(read(config)))
-  requireCheck(!lstatSync('dist', { throwIfNoEntry: false })?.isSymbolicLink(), 'Unsafe build directory')
-  run('npm', ['run', 'build:demo'])
-  const files = inspectDemo()
-  wrangler('deploy', '--dry-run')
-  wrangler('versions', 'upload', '--dry-run')
-  console.log('Synthetic files checked', files.size, 'HTML SHA-256', files.get('index.html'), 'dry runs passed')
-  if (!publish) return
-  const head = git('rev-parse', 'HEAD')
-  const clean = () => requireCheck(!git('status', '--porcelain') && git('branch', '--show-current') === 'main' &&
-    git('rev-parse', 'HEAD') === head && JSON.stringify([...inspectDemo()]) === JSON.stringify([...files]), 'Changed build or checkout')
-  clean()
+  if (option !== '--status') {
+    requireCheck(!lstatSync('dist-demo', { throwIfNoEntry: false })?.isSymbolicLink(), 'Unsafe build directory')
+    if (!option) run('npm', ['run', 'build:demo'])
+    const record = inventory('demo')
+    wrangler('deploy', '--dry-run')
+    wrangler('versions', 'upload', '--dry-run')
+    requireCheck(JSON.stringify(record) === JSON.stringify(inventory('demo')), 'Changed build or checkout')
+    console.log(record, 'dry runs passed')
+    return
+  }
   const identity = await retry(() => JSON.parse(wrangler('whoami', '--json')))
   requireCheck(identity.loggedIn && identity.accounts.length === 1 && identity.tokenPermissions.includes('workers_scripts:write'), 'Unverified account or permissions')
   const account = identity.accounts[0].id
@@ -181,32 +155,7 @@ async function main() {
   const versions = await retry(() => JSON.parse(wrangler('versions', 'list', '--json')))
   requireCheck(rollback.id === stable && !rollback.resources.bindings.length &&
     versions.slice(0, 99).some(version => version.id === stable), 'Rollback version unavailable or unexpected bindings')
-  const previous = await retry(async () => withoutEdgeScripts((await request('')).toString()))
-  console.log(worker, 'rollback version', stable)
-  clean()
-  const upload = wrangler('versions', 'upload', '--strict', '--message', `Synthetic ${head}`)
-  const next = upload.match(/Worker Version ID:\s*([\da-f-]+)/i)?.[1]
-  requireCheck(versionPattern.test(next) && next !== stable, 'Unconfirmed upload')
-  console.log('Uploaded', next)
-  requireCheck(await retry(() => status(account)) === stable, 'Deployment changed')
-  clean()
-  const deploy = version => wrangler('versions', 'deploy', `${version}@100%`, '--yes')
-  try {
-    deploy(next)
-    await retry(() => requireCheck(status(account) === next, 'Deployment not confirmed'))
-    await health(files)
-    console.log('Healthy', next, new Date().toISOString())
-  } catch (error) {
-    const current = await retry(() => status(account))
-    requireCheck(current === next || current === stable, 'Unexpected deployment. Check manually.')
-    if (current === next) deploy(stable)
-    await retry(async () => {
-      requireCheck(status(account) === stable && withoutEdgeScripts((await request('')).toString()) === previous, 'Rollback unverified')
-      for (const [, path] of previous.matchAll(/(?:src|href)="\.?\/(assets\/[\w.-]+\.(?:js|css))"/g)) await request(path)
-    })
-    console.log('Stable version verified', stable)
-    throw error
-  }
+  console.log(worker, hostname, 'stable static version', stable)
 }
 
 if (import.meta.main) main().catch(error => {

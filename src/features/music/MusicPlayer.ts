@@ -11,22 +11,25 @@ function icon(path: string) {
   return `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="${path}"/></svg>`
 }
 
-export function mountMusic(root: HTMLElement, config: MusicContent, playNow: boolean): () => void {
+export function mountMusic(root: HTMLElement, config: MusicContent, mode: 'auto' | 'play' | 'expand'): () => void {
   const controls = document.createElement('div')
   controls.id = 'music-controls'
   controls.innerHTML = `
     <audio preload="none"></audio>
     <div class="music-player__options">
-      <input data-action="progress" type="range" min="0" step="0.1" value="0" aria-label="Track progress">
+      <input data-action="progress" type="range" min="0" step="0.1" value="0" aria-label="播放进度">
       <span data-role="time"></span>
     </div>
     <div class="music-player__options">
       <button type="button" data-action="mute"></button>
-      <input data-action="volume" type="range" min="0" max="100" aria-label="Volume">
-      <button type="button" data-action="loop" aria-label="Loop track" title="Loop track">
+      <input data-action="volume" type="range" min="0" max="100" aria-label="音量">
+      <button type="button" data-action="loop" aria-label="单曲循环" title="单曲循环">
         ${icon('M17 2l4 4-4 4M21 6H7a4 4 0 0 0-4 4v1m4 11-4-4 4-4m-4 4h14a4 4 0 0 0 4-4v-1')}
       </button>
-      <button type="button" data-action="close" aria-label="Close music player" title="Close music player">
+      <button type="button" data-action="reset" aria-label="复位播放器" title="复位播放器">
+        ${icon('M4 10l8-7 8 7v10h-6v-6h-4v6H4z')}
+      </button>
+      <button type="button" data-action="close" aria-label="关闭播放器" title="关闭播放器">
         ${icon(iconPath('close'))}
       </button>
     </div>`
@@ -49,17 +52,18 @@ export function mountMusic(root: HTMLElement, config: MusicContent, playNow: boo
   function syncPlay() {
     const playing = !audio.paused && !audio.error && !audio.ended
     play.querySelector('path')!.setAttribute('d', iconPath(playing ? 'pause' : 'play'))
-    play.title = playing ? 'Pause track' : 'Play track'
+    play.title = playing ? '暂停音乐' : '播放音乐'
     play.setAttribute('aria-label', play.title)
   }
 
   function syncVolume() {
     const silent = audio.muted || !audio.volume
     const waves = silent ? 'M16 9l6 6m0-6-6 6' : 'M16 8q4 4 0 8m3-11q7 7 0 14'
-    mute.innerHTML = icon(`M3 9h4l5-4v14l-5-4H3z${waves}`)
-    mute.title = silent ? 'Unmute track' : 'Mute track'
+    const label = silent ? '取消静音' : '静音'
+    if (mute.title !== label) mute.innerHTML = icon(`M3 9h4l5-4v14l-5-4H3z${waves}`)
+    mute.title = label
     mute.setAttribute('aria-label', mute.title)
-    volume.value = String(Math.round(audio.volume * 100))
+    volume.value = String(Math.round(player.volume * 100))
     volume.style.setProperty('--fill', `${volume.value}%`)
     volume.setAttribute('aria-valuetext', `${volume.value}%`)
   }
@@ -90,7 +94,7 @@ export function mountMusic(root: HTMLElement, config: MusicContent, playNow: boo
     controls.hidden = collapsed
     root.dataset.collapsed = String(collapsed)
     collapse.setAttribute('aria-expanded', String(!collapsed))
-    collapse.title = collapsed ? 'Expand music player' : 'Collapse music player'
+    collapse.title = collapsed ? '展开播放器' : '收起播放器'
     collapse.setAttribute('aria-label', collapse.title)
   }
   collapse.setAttribute('aria-controls', controls.id)
@@ -102,8 +106,16 @@ export function mountMusic(root: HTMLElement, config: MusicContent, playNow: boo
   syncVolume()
   syncTime()
   root.append(controls)
-  setCollapsed(playNow)
-  if (playNow) void player.toggle()
+  setCollapsed(mode !== 'expand')
+  if (mode === 'auto') {
+    void player.autoplay()
+    for (const target of document.querySelectorAll('canvas, #jump, #index')) {
+      target.addEventListener('click', event => {
+        if (event.isTrusted) void player.retryAutoplay()
+      }, { signal })
+    }
+  }
+  if (mode === 'play') void player.toggle()
   return () => {
     player.dispose()
     controls.remove()

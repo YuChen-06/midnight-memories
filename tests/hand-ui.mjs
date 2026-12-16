@@ -10,17 +10,24 @@ const runtime = [
   'wasm/vision_wasm_module_internal.wasm', 'hand_landmarker.task',
 ]
 
-function observeCamera() {
-  const state = window.handTest = { clicks: 0, calls: [], tracks: [], workers: [], results: 0, terminated: 0 }
+function observeCamera(permission) {
+  const state = window.handTest ??= {}
+  Object.assign(state, { clicks: 0, calls: [], tracks: [], workers: [], results: 0, terminated: 0 })
   document.addEventListener('click', event => {
-    if (event.isTrusted && event.target.closest('#enable-hand')) state.clicks++
+    if (event.isTrusted && event.target.closest('#enable-hand')) {
+      state.clicks++
+      state.clicking = true
+    }
   }, true)
+  document.addEventListener('click', () => { state.clicking = false })
   const devices = navigator.mediaDevices
   const capture = devices.getUserMedia.bind(devices)
   devices.getUserMedia = async constraints => {
     const call = { clicks: state.clicks, video: !!constraints.video, audio: constraints.audio }
+    state.synchronous = state.clicking && !state.workers.length
     state.calls.push(call)
     try {
+      if (permission === 'missing') throw new DOMException('', 'NotFoundError')
       const stream = await capture(constraints)
       state.tracks.push(...stream.getTracks())
       return stream
@@ -52,7 +59,10 @@ function cameraStatus() {
 test('production hand control requires explicit consent', async suite => {
   let url = process.env.HAND_URL
   if (!url) {
-    const server = await preview({ mode: 'demo', preview: { host: '127.0.0.1', port: 0 } })
+    const server = await preview({
+      mode: 'demo', build: { outDir: process.env.HAND_OUT_DIR || 'dist-demo' },
+      preview: { host: '127.0.0.1', port: 0 },
+    })
     suite.after(() => server.close())
     url = server.resolvedUrls.local[0]
   }
@@ -92,7 +102,8 @@ test('production hand control requires explicit consent', async suite => {
       return route.continue()
     })
     context.after(() => assert.deepEqual(errors, [], 'Unexpected requests or page errors'))
-    await page.addInitScript(observeCamera)
+    await page.addInitScript(observeCamera, permission)
+    if (permission === 'replay') await page.addInitScript(observeScene)
     await page.goto(url, { waitUntil: 'networkidle' })
     assert.equal(await page.locator('#hand').count(), 1, 'Target has no #hand. Check the existing production build.')
     await page.waitForSelector('main:not([inert]) #hand')
@@ -112,11 +123,13 @@ test('production hand control requires explicit consent', async suite => {
         contentType: 'text/javascript',
         body: `
           self.onmessage = ({ data }) => {
-            if (data.type === 'start') self.postMessage({ type: 'ready' })
-            if (data.type === 'hand-input') self.postMessage(data)
+            if (data.type === 'resume') self.postMessage({ type: 'ready' })
+            if (data.type === 'sample') self.sample = data.input
             if (data.type === 'frame') {
               data.image.close()
-              self.postMessage({ type: 'result', timestamp: data.timestamp, input: null })
+              const timestamp = data.timestamp
+              const input = self.sample && { ...self.sample, timestamp }
+              self.postMessage({ type: 'result', timestamp, input: input ?? null })
             }
           }
         `,
@@ -125,12 +138,23 @@ test('production hand control requires explicit consent', async suite => {
     await page.click('#enable-hand')
     await page.waitForFunction(() => window.handTest.calls.length > 0)
     const expected = { clicks: 1, video: true, audio: false }
-    if (permission === 'denied') {
+    assert.equal(await page.evaluate(() => window.handTest.synchronous), true)
+    if (permission === 'denied' || permission === 'missing') {
       await page.waitForSelector(stopped)
       assert.deepEqual(await page.evaluate(cameraStatus), {
-        calls: [{ ...expected, error: 'NotAllowedError' }], tracks: [], workers: 1, terminated: 1,
+        calls: [{ ...expected, error: permission === 'missing' ? 'NotFoundError' : 'NotAllowedError' }], tracks: [], workers: 1, terminated: 1,
       })
+      assert.ok(await page.isVisible('#hand-status'))
+      return page
     } else {
+      if (permission === 'replay') {
+        await page.waitForSelector('#hand-preview[data-streaming] video')
+        await page.waitForFunction(() => document.querySelector('#hand-preview video').currentTime > 0)
+        assert.equal(await page.getAttribute('#hand', 'data-state'), 'starting')
+        assert.match(await page.textContent('#hand-status'), /正在准备/)
+        assert.equal(await page.evaluate(() => window.handTest.results), 0)
+        await page.evaluate(() => window.handTest.workers[0].postMessage({ type: 'resume' }))
+      }
       await page.waitForSelector(active)
       if (permission !== 'replay') await page.waitForFunction(() => window.handTest.results > 0)
       assert.deepEqual(await page.evaluate(cameraStatus), {
@@ -145,8 +169,19 @@ test('production hand control requires explicit consent', async suite => {
 
   await suite.test('granted fake video runs local inference and stops with one click', async context => {
     const page = await open(context, 'granted')
+    const preview = await page.locator('#hand-preview video').elementHandle()
+    assert.ok(await preview.evaluate(video => video.muted && video.playsInline && video.videoWidth &&
+      getComputedStyle(video).transform.startsWith('matrix(-1')))
+    await page.click('#hand-preview button')
+    assert.ok(await preview.evaluate(video => getComputedStyle(video).opacity === '0' && getComputedStyle(video).display !== 'none'))
+    assert.match(await page.textContent('#hand-status'), /摄像头/)
+    const count = await page.evaluate(() => window.handTest.results)
+    await page.waitForFunction(previous => window.handTest.results >= previous + 3, count)
+    await page.click('#hand-preview button')
+    assert.equal(await preview.evaluate(video => getComputedStyle(video).opacity), '1')
     await page.click('#hand')
     await page.waitForSelector(stopped)
+    assert.ok(await preview.evaluate(video => !video.srcObject && !video.isConnected))
     assert.equal(await page.isVisible('#enable-hand'), false)
     assert.deepEqual(await page.evaluate(cameraStatus), {
       calls: [{ clicks: 1, video: true, audio: false }], tracks: [['video', 'ended']], workers: 1, terminated: 1,
@@ -158,7 +193,7 @@ test('production hand control requires explicit consent', async suite => {
 
   await suite.test('denied camera leaves mouse and keyboard usable', async context => {
     const page = await open(context, 'denied')
-    await page.click('#memories')
+    await page.locator('#jump').press('Enter')
     await page.click('#index button:first-child')
     await page.click('#open')
     await page.waitForSelector('#viewer[open]')
@@ -167,30 +202,98 @@ test('production hand control requires explicit consent', async suite => {
     assert.equal(await page.evaluate(() => window.handTest.calls.length), 1)
   })
 
-  await suite.test('synthetic Worker inputs hover and pinch the visible tree targets', async context => {
+  await suite.test('missing camera stops the Worker and explains the fallback', async context => {
+    const page = await open(context, 'missing')
+    assert.match(await page.textContent('#hand-status'), /未找到/)
+  })
+
+  await suite.test('preview precedes ready; palm and pinch move only particles, never the UI or camera', async context => {
     const page = await open(context, 'replay')
-    for (const [left, top, name, target] of [
-      [861, 270, 'The Porch Light', '#viewer[open]'],
-      [730, 170, 'First Snow', '#collection'],
-      [828, 390, 'Open invitation', '#letter[data-letter-state=open]'],
-    ]) {
-      const send = gesture => page.evaluate(({ left, top, gesture }) => {
-        const position = { x: 2 * left / innerWidth - 1, y: 1 - 2 * top / innerHeight }
-        const input = { position, gesture, confidence: .95, timestamp: performance.now() }
-        window.handTest.workers[0].postMessage({ type: 'hand-input', input })
-      }, { left, top, gesture })
-      await send('none')
-      await page.getByRole('tooltip', { name, exact: true }).waitFor()
-      await send('pinch')
-      await page.waitForSelector(target)
-      if (name === 'The Porch Light') assert.equal(await page.textContent('#title'), name)
-      if (name === 'First Snow') assert.equal(await page.textContent('nav [aria-pressed=true]'), name)
-      await page.keyboard.press('Escape')
-      await page.waitForSelector(target, { state: 'hidden' })
-      await page.waitForTimeout(550)
+    await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => {
+      document.querySelector('#motion[aria-label="暂停动效"]').click()
+    }, { once: true }))
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.waitForSelector('#motion[aria-label="继续动效"]')
+    await page.waitForFunction(() => window.handTest.last && window.handTest.results >= 2)
+    const baseline = await page.evaluate(() => {
+      const state = window.handTest
+      state.initial = state.last
+      state.audit = true
+      return document.querySelector('[data-action=play]').getAttribute('aria-label')
+    })
+    const targets = [[861, 270], [730, 170], [828, 390]]
+    for (const selector of ['#help', '[data-action=play]']) {
+      const box = await page.locator(selector).boundingBox()
+      targets.push([box.x + box.width / 2, box.y + box.height / 2])
     }
-    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+    for (const [left, top] of targets) {
+      for (const gesture of ['open-palm', 'pinch']) {
+        const count = await page.evaluate(({ left, top, gesture }) => {
+          const position = { x: 2 * left / innerWidth - 1, y: 1 - 2 * top / innerHeight }
+          const input = { position, gesture, confidence: .95, strength: gesture === 'pinch' ? .4 : 1 }
+          window.handTest.workers[0].postMessage({ type: 'sample', input })
+          return window.handTest.results
+        }, { left, top, gesture })
+        await page.waitForFunction(previous => window.handTest.results >= previous + 3, count)
+      }
+    }
+    await page.waitForFunction(() => window.handTest.force > .01)
+    assert.equal(await page.locator('dialog[open], #collection:not([hidden]), #tip:not([hidden]), #hand-cursor').count(), 0)
+    assert.equal(await page.getAttribute('[data-action=play]', 'aria-label'), baseline)
+    assert.deepEqual(await page.evaluate(() => {
+      const { clicksAfter, holds, plays, drift } = window.handTest
+      return [clicksAfter, holds, plays, drift]
+    }), [0, 0, 0, 0])
+    await page.evaluate(() => window.handTest.workers[0].postMessage({ type: 'sample', input: null }))
+    await page.waitForFunction(() => window.handTest.force < .001)
+    await page.click('#help')
+    await page.waitForSelector('#instructions[open]')
     await page.waitForSelector(stopped)
     assert.deepEqual((await page.evaluate(cameraStatus)).tracks, [['video', 'ended']])
+    await page.keyboard.press('Escape')
+    await page.click('#hand')
+    await page.click('#enable-hand')
+    await page.waitForSelector('#hand-preview[data-streaming]')
+    await page.click('#hand')
+    await page.waitForSelector(stopped)
+    assert.deepEqual((await page.evaluate(cameraStatus)).tracks, [['video', 'ended'], ['video', 'ended']])
+    assert.equal(await page.evaluate(() => window.handTest.terminated), 2)
   })
 })
+
+function observeScene() {
+  const state = window.handTest
+  Object.assign(state, { drift: 0, clicksAfter: 0, plays: 0, holds: 0 })
+  document.addEventListener('click', () => { if (state.audit) state.clicksAfter++ }, true)
+  document.addEventListener('play', () => { if (state.audit) state.plays++ }, true)
+  document.addEventListener('holdstart', () => { if (state.audit) state.holds++ }, true)
+  const gl = WebGL2RenderingContext.prototype
+  const names = new WeakMap()
+  const programs = new WeakSet()
+  const get = gl.getUniformLocation
+  gl.getUniformLocation = function (program, name) {
+    const location = get.call(this, program, name)
+    if (location && name === 'palmStrength') programs.add(program)
+    if (location) names.set(location, { name, program })
+    return location
+  }
+  const float = gl.uniform1f
+  gl.uniform1f = function (location, value) {
+    if (names.get(location)?.name === 'palmStrength') state.force = value
+    return float.call(this, location, value)
+  }
+  const matrix = gl.uniformMatrix4fv
+  gl.uniformMatrix4fv = function (location, transpose, value, ...rest) {
+    const info = names.get(location)
+    if (info?.name === 'modelViewMatrix' && programs.has(info.program)) {
+      state.last = Array.from(value)
+      if (state.audit) {
+        for (const [index, number] of state.last.entries()) {
+          const drift = Math.abs(number - state.initial[index])
+          if (drift > 1e-6) state.drift = Math.max(state.drift, drift)
+        }
+      }
+    }
+    return matrix.call(this, location, transpose, value, ...rest)
+  }
+}

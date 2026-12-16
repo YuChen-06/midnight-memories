@@ -53,6 +53,12 @@ function installDom() {
   return { document, window }
 }
 
+function pointer(type, pointerId = 1) {
+  const event = new Event(type)
+  Object.assign(event, { button: 0, isPrimary: true, pointerId })
+  return event
+}
+
 function memory(overrides = {}) {
   return {
     id: 'lake',
@@ -153,24 +159,37 @@ test('cleanup invalidates late playback and releases the native source', async (
   assert.deepEqual([video.pauseCalls, video.src, video.loadCalls, host.hidden, host.children.length, video.hidden], [1, '', 1, true, 0, true])
 })
 
-test('explicit motion-video supports one muted play per hold, release and cancellation', async () => {
+test('explicit motion-video supports click, long press, release and cancellation', context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
   const { window } = installDom()
   const { host, video, button, cleanup } = mounted({ type: 'motion-video', videoSrc: '/clip.mp4' })
   assert.deepEqual([video.muted, video.playsInline, video.src], [true, true, ''])
-  host.dispatchEvent(new Event('holdstart'))
-  host.dispatchEvent(new Event('holdstart'))
+  host.dispatchEvent(pointer('pointerdown'))
+  context.mock.timers.tick(199)
+  assert.equal(video.playCalls, 0)
+  window.dispatchEvent(pointer('pointercancel'))
+  context.mock.timers.tick(200)
+  assert.equal(video.playCalls, 0)
+  host.dispatchEvent(pointer('pointerdown'))
+  host.dispatchEvent(pointer('pointerdown', 2))
+  context.mock.timers.tick(200)
+  window.dispatchEvent(pointer('pointerup', 2))
   assert.deepEqual([video.playCalls, video.src], [1, '/clip.mp4'])
-  host.dispatchEvent(new Event('holdend'))
-  await Promise.resolve()
+  window.dispatchEvent(pointer('pointerup'))
+  button.dispatchEvent(Object.assign(new Event('click'), { detail: 1 }))
   assert.deepEqual([video.src, video.hidden, button.hidden], ['', true, false])
   button.dispatchEvent(new Event('click'))
-  host.dispatchEvent(new Event('holdend'))
   assert.equal(video.src, '/clip.mp4')
   window.dispatchEvent(new Event('pagehide'))
   assert.equal(video.src, '')
+  host.dispatchEvent(pointer('pointerdown'))
+  context.mock.timers.tick(200)
+  window.dispatchEvent(pointer('pointercancel'))
+  assert.equal(video.src, '')
   cleanup()
-  host.dispatchEvent(new Event('holdstart'))
-  assert.equal(video.playCalls, 2)
+  host.dispatchEvent(pointer('pointerdown'))
+  context.mock.timers.tick(200)
+  assert.equal(video.playCalls, 3)
 })
 
 test('old live-photo MP4 entries never request Apple playback', () => {

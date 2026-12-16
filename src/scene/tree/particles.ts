@@ -52,7 +52,12 @@ export function createParticles(snow = false) {
     origin: { value: new Vector3() },
     pointer: { value: new Vector3() },
     pointerVelocity: { value: new Vector3() },
-    pointerRadius: { value: 1.05 },
+    pointerRadius: { value: 1.36 },
+    trail: { value: new Vector3() },
+    palm: { value: new Vector3() },
+    palmTrail: { value: new Vector3() },
+    palmStrength: { value: 0 },
+    detailed: { value: true },
     pointerStrength: { value: 0 },
     pulse: { value: 0 },
     reveal: { value: 1 },
@@ -73,6 +78,40 @@ export function createParticles(snow = false) {
         varying float focus;
       #else
         varying float sparkle;
+        uniform vec3 trail, palm, palmTrail;
+        uniform float palmStrength;
+        uniform bool detailed;
+        vec2 flow(vec3 view, vec3 center, vec3 history, vec3 velocity, float strength, float radius, float phase) {
+          vec3 pointerView = (modelViewMatrix * vec4(center, 1.)).xyz;
+          float depthScale = -view.z / max(-pointerView.z, .0001);
+          float depthFade = 1. - smoothstep(.55, 3.1, pointerView.z - view.z);
+          vec2 offset = view.xy - pointerView.xy * depthScale;
+          vec2 wake = (mat3(modelViewMatrix) * (center - history)).xy;
+          wake /= max(1., length(wake));
+          vec2 carry = (mat3(modelViewMatrix) * velocity).xy + wake;
+          float speed = length(carry);
+          vec2 direction = carry / max(.08, speed);
+          float motion = smoothstep(.02, 1.65, speed);
+          vec2 crosswind = vec2(-direction.y, direction.x);
+          vec2 drift = vec2(sin(view.y * 3.1 + time * .76), cos(view.x * 2.6 - time * .65));
+          float variation = sin(phase + time * .83);
+          offset += drift * .16 + vec2(variation, cos(phase)) * .075;
+          float along = dot(offset, direction);
+          vec2 stretched = offset - direction * along * motion * .38;
+          float width = radius * clamp(depthScale, .78, 1.24);
+          float pointerInfluence = strength * depthFade * exp(-3.2 * dot(stretched, stretched) / (width * width));
+          vec2 radial = offset * inversesqrt(dot(offset, offset) + .12);
+          vec2 swirl = vec2(-radial.y, radial.x) * (.045 + .04 * variation);
+          vec2 displacement = radial * (.15 + .065 * variation) + swirl + drift * .052;
+          displacement += vec2(0., .055) + motion * (direction * .17 + crosswind * .09 * variation);
+          if (detailed && motion > .001) {
+            vec2 tail = offset + wake * .86;
+            float wakeInfluence = strength * depthFade * motion * exp(-3.7 * dot(tail, tail));
+            displacement *= pointerInfluence;
+            return displacement + wakeInfluence * (direction * .11 + crosswind * .075 * variation);
+          }
+          return displacement * pointerInfluence;
+        }
       #endif
       void main() {
         vec3 pos = position;
@@ -103,42 +142,14 @@ export function createParticles(snow = false) {
           focus = smoothstep(6.0, 13.0, -view.z);
           light = color * brightness * mix(0.34, 1.0, focus);
         #else
-          float pointerInfluence = 0.;
-          float wakeInfluence = 0.;
-          if (pointerStrength > .0001) {
-            vec3 pointerView = (modelViewMatrix * vec4(pointer, 1.)).xyz;
-            float depthScale = -view.z / max(-pointerView.z, .0001);
-            float interactionRadius = clamp(pointerRadius * depthScale, .95, 1.15);
-            vec2 offset = view.xy - pointerView.xy * depthScale;
-            float pointerDistance = length(offset);
-            if (pointerDistance < interactionRadius) {
-              float depthFade = 1. - smoothstep(.6, 2.9, pointerView.z - view.z);
-              pointerInfluence = pointerStrength * depthFade *
-                (1. - smoothstep(interactionRadius * .14, interactionRadius, pointerDistance));
-              vec2 radial = offset / max(pointerDistance, .055);
-              vec2 tangent = vec2(-radial.y, radial.x);
-              vec3 velocity = mat3(modelViewMatrix) * pointerVelocity;
-              vec2 projectedVelocity = velocity.xy + pointerView.xy * velocity.z / max(-pointerView.z, .0001);
-              float speed = length(projectedVelocity);
-              float motion = smoothstep(.015, 1.2, speed);
-              float swirlInfluence = pointerInfluence * (.024 + .035 * motion);
-              float ripple = sin(pointerDistance * 15.0 - time * 4.8);
-              float rippleInfluence = pointerInfluence * smoothstep(.1, .4, pointerDistance) * ripple;
-              view.xy += radial * (.112 * pointerInfluence + .041 * rippleInfluence)
-                + tangent * swirlInfluence;
-              vec2 behind = -projectedVelocity / max(speed, .0001);
-              float along = clamp(dot(offset, behind), 0., .76);
-              float width = mix(.18, .065, along / .76);
-              float trail = 1. - smoothstep(.0, width, length(offset - along * behind));
-              wakeInfluence = pointerStrength * depthFade * motion * trail *
-                (1. - smoothstep(.2, .76, along)) * step(.72, traits.y);
-              brightness += .22 * pointerInfluence + .14 * rippleInfluence + 1.15 * wakeInfluence;
-            }
-          }
+          vec3 rest = view.xyz;
+          if (pointerStrength > .0001)
+            view.xy += flow(rest, pointer, trail, pointerVelocity, pointerStrength, pointerRadius, phase);
+          if (palmStrength > .0001)
+            view.xy += flow(rest, palm, palmTrail, palm - palmTrail, palmStrength * 2.3, pointerRadius * 1.55, phase);
           float depth = smoothstep(-1.3, 1.05, view.z - modelViewMatrix[3].z);
           light = color * brightness * mix(vec3(.21, .24, .32), vec3(1.2), depth);
-          light += vec3(1.4, .78, .24) * sparkle * smoothstep(.65, 1.1, pointerInfluence);
-          gl_PointSize *= 1.0 + sparkle * 1.55 + pointerInfluence * .24 + wakeInfluence * .22;
+          gl_PointSize *= 1.0 + sparkle * 1.55;
         #endif
         gl_Position = projectionMatrix * view;
       }`,
