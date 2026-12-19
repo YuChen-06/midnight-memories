@@ -44,6 +44,10 @@ test('synthetic mobile layouts keep long copy scrollable and actions reachable',
     await tab.locator('#jump').press('Enter')
     await tab.tap('#invitation')
     await tab.waitForSelector('#letter[data-letter-state=open]')
+    const paper = await tab.locator('.letter-paper').boundingBox()
+    const margin = width > height ? 56 : 12
+    assert.ok(paper && paper.x >= margin - 1 && paper.x + paper.width <= width - margin + 1 &&
+      Math.abs(paper.x * 2 + paper.width - width) <= 1, 'Paper must stay centered inside both safe edges: ' + JSON.stringify(paper))
     await scroll('.letter-paper', '#letter-body')
     await reach('#letter .close')
     await reach('#music-toggle')

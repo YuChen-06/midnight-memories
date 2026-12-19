@@ -214,7 +214,7 @@ nav svg, .paging, #back svg { color: var(--gold) }
 }
 #open { color: var(--gold); background: #ecc67b14 }
 #open:is(:hover,:focus-visible) { background: #ecc67b29 }
-dialog:not(#instructions), #fallback {
+dialog:not(#instructions, #letter), #fallback {
   color: inherit;
   background: linear-gradient(125deg, #102740, #071323 67%);
   border-radius: 22px;
@@ -223,6 +223,7 @@ dialog:not(#instructions), #fallback {
   box-shadow: 0 30px 100px #0008;
 }
 dialog {
+  color: inherit;
   inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   max-width: var(--dialog-width);
   max-height: var(--dialog-height);
