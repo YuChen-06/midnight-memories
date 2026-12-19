@@ -29,8 +29,8 @@ export function mountMusic(root: HTMLElement, config: MusicContent, mode: 'auto'
       <button type="button" data-action="reset" aria-label="复位播放器" title="复位播放器">
         ${icon('M4 10l8-7 8 7v10h-6v-6h-4v6H4z')}
       </button>
-      <button type="button" data-action="close" aria-label="关闭播放器" title="关闭播放器">
-        ${icon(iconPath('close'))}
+      <button type="button" data-action="close" aria-label="最小化播放器" title="最小化播放器">
+        ${icon('M5 12h14')}
       </button>
     </div>`
   const audio = controls.querySelector('audio')!
@@ -90,15 +90,25 @@ export function mountMusic(root: HTMLElement, config: MusicContent, mode: 'auto'
     audio.loop = !audio.loop
     loop.setAttribute('aria-pressed', String(audio.loop))
   }, { signal })
-  function setCollapsed(collapsed: boolean) {
+  function show(view: 'expanded' | 'capsule' | 'note') {
+    const collapsed = view !== 'expanded'
+    const note = view === 'note'
+    root.toggleAttribute('data-closed', note)
+    collapse.querySelector('path')!.setAttribute('d', note ? iconPath('music') : 'M6 9l6 6 6-6')
+    if (note) collapse.setAttribute('aria-description', '拖动或方向键移动，Home 复位，轻点展开')
+    else collapse.removeAttribute('aria-description')
     controls.inert = collapsed
     root.dataset.collapsed = String(collapsed)
     collapse.setAttribute('aria-expanded', String(!collapsed))
-    collapse.title = collapsed ? '展开播放器' : '收起播放器'
+    collapse.title = note ? '打开播放器' : collapsed ? '展开播放器' : '收起播放器'
     collapse.setAttribute('aria-label', collapse.title)
   }
   collapse.setAttribute('aria-controls', controls.id)
-  collapse.addEventListener('click', () => setCollapsed(!controls.inert), { signal })
+  collapse.addEventListener('click', () => show(controls.inert ? 'expanded' : 'capsule'), { signal })
+  controls.querySelector('[data-action="close"]')!.addEventListener('click', () => {
+    show('note')
+    collapse.focus({ preventScroll: true })
+  }, { signal })
   audio.addEventListener('play', syncPlay, { signal })
   audio.addEventListener('volumechange', syncVolume, { signal })
   audio.addEventListener('durationchange', syncTime, { signal })
@@ -106,7 +116,7 @@ export function mountMusic(root: HTMLElement, config: MusicContent, mode: 'auto'
   syncVolume()
   syncTime()
   root.append(controls)
-  setCollapsed(mode !== 'expand')
+  show(mode === 'expand' ? 'expanded' : 'capsule')
   if (mode === 'auto') {
     void player.autoplay()
     for (const target of document.querySelectorAll('canvas, #jump, #index')) {

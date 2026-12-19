@@ -13,6 +13,9 @@ const runtime = [
 function observeCamera(permission) {
   const state = window.handTest ??= {}
   Object.assign(state, { clicks: 0, calls: [], tracks: [], workers: [], results: 0, terminated: 0 })
+  state.lost = state.hides = state.moves = 0
+  window.addEventListener('pagehide', () => state.hides++)
+  document.addEventListener('webglcontextlost', () => state.lost++, true)
   document.addEventListener('click', event => {
     if (event.isTrusted && event.target.closest('#enable-hand')) {
       state.clicks++
@@ -45,7 +48,9 @@ function observeCamera(permission) {
     state.calls.push(call)
     try {
       if (permission === 'missing') throw new DOMException('', 'NotFoundError')
+      if (permission === 'busy') throw new DOMException('', 'NotReadableError')
       const stream = await capture(constraints)
+      if (state.delay) await new Promise(resolve => { state.release = resolve })
       state.tracks.push(...stream.getTracks())
       return stream
     } catch (error) {
@@ -92,11 +97,13 @@ test('production hand control requires explicit consent', async suite => {
 
   async function open(context, permission) {
     const session = await browser.newContext({
-      viewport: { width: 1440, height: 900 }, deviceScaleFactor: .5, reducedMotion: 'reduce', serviceWorkers: 'block',
+      viewport: { width: 1440, height: 900 }, deviceScaleFactor: .5, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block',
     })
     context.after(() => session.close())
     await session.grantPermissions(permission === 'denied' ? [] : ['camera'], { origin })
     const page = await session.newPage()
+    let documents = 0
+    page.on('request', request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents++ })
     const errors = []
     const assets = new Set()
     const workers = []
@@ -165,15 +172,20 @@ test('production hand control requires explicit consent', async suite => {
         `,
       }))
     }
+    await page.evaluate(() => {
+      window.handTest.canvas = document.querySelector('canvas')
+      window.handTest.audio = document.querySelector('audio')
+      document.querySelector('#hand-preview').addEventListener('previewmove', () => window.handTest.moves++)
+    })
     await page.click('#enable-hand')
     await page.waitForFunction(() => window.handTest.calls.length > 0)
     const expected = { clicks: 1, video: true, audio: false }
     assert.equal(await page.evaluate(() => window.handTest.synchronous), true)
     assert.equal(await page.evaluate(() => window.handTest.flush()), 0)
-    if (permission === 'denied' || permission === 'missing') {
+    if (['denied', 'missing', 'busy'].includes(permission)) {
       await page.waitForSelector(stopped)
       assert.deepEqual(await page.evaluate(cameraStatus), {
-        calls: [{ ...expected, error: permission === 'missing' ? 'NotFoundError' : 'NotAllowedError' }], tracks: [], workers: 1, terminated: 1,
+        calls: [{ ...expected, error: { missing: 'NotFoundError', denied: 'NotAllowedError', busy: 'NotReadableError' }[permission] }], tracks: [], workers: 1, terminated: 1,
       })
       assert.ok(await page.isVisible('#hand-status'))
       return page
@@ -192,6 +204,11 @@ test('production hand control requires explicit consent', async suite => {
         calls: [expected], tracks: [['video', 'live']], workers: 1, terminated: 0,
       })
     }
+    assert.equal(documents, 1)
+    assert.deepEqual(await page.evaluate(() => {
+      const { canvas, audio, hides, lost } = window.handTest
+      return [canvas === document.querySelector('canvas'), audio === document.querySelector('audio'), hides, lost]
+    }), [true, true, 0, 0])
     assert.equal(workers.length, 1)
     assert.equal(new URL(workers[0]).origin, origin)
     if (permission !== 'replay') assert.deepEqual([...assets].sort(), [...runtime].sort())
@@ -203,12 +220,12 @@ test('production hand control requires explicit consent', async suite => {
     const preview = await page.locator('#hand-preview video').elementHandle()
     assert.ok(await preview.evaluate(video => video.muted && video.playsInline && video.videoWidth &&
       getComputedStyle(video).transform.startsWith('matrix(-1')))
-    await page.click('#hand-preview button')
+    await page.click('#hand-preview button[aria-expanded]')
     assert.ok(await preview.evaluate(video => getComputedStyle(video).opacity === '0' && getComputedStyle(video).display !== 'none'))
     assert.match(await page.textContent('#hand-status'), /摄像头/)
     const count = await page.evaluate(() => window.handTest.results)
     await page.waitForFunction(previous => window.handTest.results >= previous + 3, count)
-    await page.click('#hand-preview button')
+    await page.click('#hand-preview button[aria-expanded]')
     assert.equal(await preview.evaluate(video => getComputedStyle(video).opacity), '1')
     await page.click('#hand')
     await page.waitForSelector(stopped)
@@ -236,6 +253,82 @@ test('production hand control requires explicit consent', async suite => {
   await suite.test('missing camera stops the Worker and explains the fallback', async context => {
     const page = await open(context, 'missing')
     assert.match(await page.textContent('#hand-status'), /未找到/)
+  })
+
+  await suite.test('busy camera explains how to retry', async context => {
+    const page = await open(context, 'busy')
+    assert.match(await page.textContent('#hand-status'), /占用/)
+  })
+
+  await suite.test('preview zoom, folded drag, restore and close share one stream', async context => {
+    const page = await open(context, 'replay')
+    const panel = page.locator('#hand-preview')
+    const video = panel.locator('video')
+    const box = await video.boundingBox()
+    assert.ok(box.x > 1200 && box.y > 660, JSON.stringify(box))
+    assert.ok(Math.abs(box.width * box.height / (1440 * 900) - .01) < .001)
+    await page.getByRole('button', { name: '放大预览' }).click()
+    assert.ok((await video.boundingBox()).width > box.width * 1.4)
+    await page.getByRole('button', { name: '缩小预览' }).click()
+    const fold = panel.locator('button[aria-expanded]')
+    await fold.click()
+    const icon = await panel.boundingBox()
+    assert.ok(icon.width >= 44 && icon.width <= 52 && icon.height <= 52)
+    await page.mouse.move(icon.x + icon.width / 2, icon.y + icon.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(630, 340, { steps: 5 })
+    await page.mouse.up()
+    const moved = await panel.boundingBox()
+    assert.ok(Math.abs(moved.x + moved.width / 2 - 630) < 2 && Math.abs(moved.y + moved.height / 2 - 340) < 2)
+    assert.equal(await fold.getAttribute('aria-expanded'), 'false')
+    assert.ok(await page.evaluate(() => window.handTest.moves > 0))
+    await fold.press('ArrowUp')
+    assert.ok(Math.abs((await panel.boundingBox()).y - moved.y + 24) < 2)
+    const session = await page.context().newCDPSession(page)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 630, y: 316 }] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 510, y: 460 }] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await session.detach()
+    await page.waitForFunction(() => Math.abs(document.querySelector('#hand-preview').getBoundingClientRect().left - 487) < 2)
+    assert.equal(await fold.getAttribute('aria-expanded'), 'false')
+    await fold.tap()
+    assert.equal(await fold.getAttribute('aria-expanded'), 'true')
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.locator('#jump').press('Enter')
+    await page.click('#index button:first-child')
+    await page.waitForSelector('#collection')
+    for (const viewport of [{ width: 320, height: 568 }, { width: 780, height: 360 }]) {
+      await page.setViewportSize(viewport)
+      await page.waitForFunction(() => {
+        const r = document.querySelector('#hand-preview').getBoundingClientRect()
+        return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
+          [...document.querySelectorAll('.tools, #collection, .music-player')].every(el => {
+            const b = el.getBoundingClientRect()
+            return r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom
+          })
+      })
+    }
+    await panel.getByRole('button', { name: '关闭摄像头' }).click()
+    await page.waitForSelector(stopped)
+    assert.equal((await page.evaluate(cameraStatus)).calls.length, 1)
+    assert.deepEqual((await page.evaluate(cameraStatus)).tracks, [['video', 'ended']])
+  })
+
+  await suite.test('post-boot preload error, model failure and late permission stay local', async context => {
+    const page = await open(context, 'replay')
+    assert.equal(await page.evaluate(() => window.dispatchEvent(new Event('vite:preloadError', { cancelable: true }))), true)
+    await page.evaluate(() => window.handTest.workers[0].onerror(new Event('error')))
+    await page.waitForSelector(stopped)
+    assert.deepEqual((await page.evaluate(cameraStatus)).tracks, [['video', 'ended']])
+    await page.evaluate(() => { window.handTest.delay = true })
+    await page.click('#hand')
+    await page.click('#enable-hand')
+    await page.waitForFunction(() => !!window.handTest.release)
+    await page.click('#hand')
+    await page.evaluate(() => window.handTest.release())
+    await page.waitForFunction(() => window.handTest.tracks.length === 2 && window.handTest.tracks[1].readyState === 'ended')
+    assert.equal(await page.evaluate(() => window.handTest.terminated), 2)
+    assert.equal(await page.locator('#hand-preview video').count(), 0)
   })
 
   await suite.test('preview precedes ready; palm and pinch move only particles, never the UI or camera', async context => {

@@ -23,39 +23,33 @@ export function musicWidget(host: HTMLElement, toggle: HTMLButtonElement, config
   host.replaceChildren(root)
   host.hidden = false
 
-  function reset(closed = false) {
-    play.disabled = !config.src?.trim()
-    play.title = '播放音乐'
-    play.setAttribute('aria-label', play.title)
-    play.querySelector('path')!.setAttribute('d', iconPath('play'))
-    root.toggleAttribute('data-closed', closed)
-    toggle.querySelector('path')!.setAttribute('d', closed ? iconPath('music') : 'M6 9l6 6 6-6')
-    root.dataset.collapsed = 'true'
-    toggle.disabled = false
-    toggle.title = '打开播放器'
-    toggle.setAttribute('aria-label', toggle.title)
-    toggle.setAttribute('aria-expanded', 'false')
-    toggle.removeAttribute('aria-controls')
-    root.querySelector('[data-role="status"]')!.textContent = ''
-  }
-  reset()
-  movable(host, root, signal)
-  return { root, play, reset }
+  play.disabled = !config.src?.trim()
+  play.title = '播放音乐'
+  toggle.querySelector('path')!.setAttribute('d', 'M6 9l6 6 6-6')
+  root.dataset.collapsed = 'true'
+  toggle.title = '展开播放器'
+  toggle.setAttribute('aria-label', toggle.title)
+  toggle.setAttribute('aria-expanded', 'false')
+  movable(host, root, toggle, signal)
+  return { root, play }
 }
 
-function movable(host: HTMLElement, root: HTMLElement, signal: AbortSignal) {
+function movable(host: HTMLElement, root: HTMLElement, toggle: HTMLButtonElement, signal: AbortSignal) {
   const obstacles = [...document.querySelectorAll<HTMLElement>('#collection, .hints, .tools, #hand-preview')]
   let reserved: DOMRect[] = []
   let edgesX: number[] = []
   let edgesY: number[] = []
   let maxX = 0
   let maxY = 0
+  let width = 0
+  let height = 0
   let ratioX = 0
   let ratioY = 1
   let left = 0
   let top = 0
-  let drag: { id: number; startX: number; startY: number; left: number; top: number; touch: boolean } | undefined
+  let drag: { id: number; startX: number; startY: number; left: number; top: number; touch: boolean; capture: HTMLElement } | undefined
   let hold: number | undefined
+  let suppressClick = false
 
   function free(horizontal: number, vertical: number) {
     for (const rect of reserved) {
@@ -88,18 +82,21 @@ function movable(host: HTMLElement, root: HTMLElement, signal: AbortSignal) {
   }
 
   function remember() {
-    if (maxX) ratioX = left / maxX
-    if (maxY) ratioY = top / maxY
+    // Store the grabbed position independently of the animated player size.
+    if (maxX) ratioX = left === maxX ? 1 : left / width
+    if (maxY) ratioY = top === maxY ? 1 : top / height
   }
 
   function finish(event?: PointerEvent) {
     if (!drag || (event && event.pointerId !== drag.id)) return
-    const id = drag.id
+    const { id, capture } = drag
     drag = undefined
     window.clearTimeout(hold)
-    if (root.hasPointerCapture(id)) root.releasePointerCapture(id)
-    if (event?.type === 'pointerup' && root.hasAttribute('data-dragging')) remember()
-    else place(maxX * ratioX, maxY * ratioY)
+    if (capture.hasPointerCapture(id)) capture.releasePointerCapture(id)
+    const moved = root.hasAttribute('data-dragging')
+    suppressClick = capture === toggle && (moved || event?.type !== 'pointerup')
+    if (event?.type === 'pointerup' && moved) remember()
+    else place(width * ratioX, height * ratioY)
     delete root.dataset.dragging
   }
 
@@ -108,23 +105,32 @@ function movable(host: HTMLElement, root: HTMLElement, signal: AbortSignal) {
     if (entries.some(entry => entry.target !== root)) finish()
     const bounds = host.getBoundingClientRect()
     const box = root.getBoundingClientRect()
-    maxX = Math.max(0, bounds.width - box.width)
-    maxY = Math.max(0, bounds.height - box.height)
-    reserved = obstacles.map(item => item.getBoundingClientRect()).filter(rect => rect.width && rect.height)
+    width = bounds.width
+    height = bounds.height
+    maxX = Math.max(0, width - box.width)
+    maxY = Math.max(0, height - box.height)
+    reserved = obstacles.filter(item => getComputedStyle(item).visibility !== 'hidden')
+      .map(item => item.getBoundingClientRect()).filter(rect => rect.width && rect.height)
       .map(rect => new DOMRect(rect.left - bounds.left - box.width - 6, rect.top - bounds.top - box.height - 6,
         rect.width + box.width + 12, rect.height + box.height + 12))
     edgesX = [0, ...reserved.flatMap(rect => [rect.left, rect.right]).filter(edge => edge >= 0 && edge <= maxX)]
     edgesY = [0, ...reserved.flatMap(rect => [rect.top, rect.bottom]).filter(edge => edge >= 0 && edge <= maxY)]
     if (drag) place(left, top)
-    else place(maxX * ratioX, maxY * ratioY)
+    else place(width * ratioX, height * ratioY)
   }
 
+  window.addEventListener('pointerdown', event => {
+    if (drag && event.pointerId !== drag.id) finish()
+  }, { signal, capture: true })
   root.addEventListener('pointerdown', event => {
-    if (drag || !event.isPrimary || event.button !== 0 || !(event.target instanceof Element) ||
-      event.target.closest('button, input')) return
-    drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, left, top, touch: event.pointerType === 'touch' }
-    root.setPointerCapture(drag.id)
-    if (drag.touch) hold = window.setTimeout(() => { root.dataset.dragging = 'true' }, 180)
+    if (drag || !event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return
+    suppressClick = false
+    const control = event.target.closest('button, input')
+    if (control && !(control === toggle && root.hasAttribute('data-closed'))) return
+    const capture = control ? toggle : root
+    drag = { id: event.pointerId, startX: event.clientX, startY: event.clientY, left, top, touch: event.pointerType === 'touch', capture }
+    capture.setPointerCapture(drag.id)
+    if (drag.touch && capture !== toggle) hold = window.setTimeout(() => { root.dataset.dragging = 'true' }, 180)
   }, { signal })
   root.addEventListener('pointermove', event => {
     if (drag?.id !== event.pointerId) return
@@ -132,15 +138,15 @@ function movable(host: HTMLElement, root: HTMLElement, signal: AbortSignal) {
     const deltaY = event.clientY - drag.startY
     if (!root.hasAttribute('data-dragging')) {
       const distance = Math.hypot(deltaX, deltaY)
-      if (drag.touch) {
-        if (distance > 8) finish()
-        return
-      }
-      if (distance < 4) return
+      if (distance < (drag.touch ? 8 : 4)) return
       root.dataset.dragging = 'true'
     }
     place(drag.left + deltaX, drag.top + deltaY)
   }, { signal })
+  // A fast touch drag can otherwise consume the next tap as a fling stop.
+  toggle.addEventListener('touchmove', event => {
+    if (drag?.capture === toggle && root.hasAttribute('data-dragging') && event.cancelable && event.touches.length === 1) event.preventDefault()
+  }, { passive: false, signal })
   root.addEventListener('pointerup', finish, { signal })
   root.addEventListener('pointercancel', finish, { signal })
   root.addEventListener('lostpointercapture', finish, { signal })
@@ -151,11 +157,18 @@ function movable(host: HTMLElement, root: HTMLElement, signal: AbortSignal) {
     ratioY = 1
     place(0, maxY)
   }
+  toggle.addEventListener('click', event => {
+    if (!suppressClick || !event.detail) return
+    suppressClick = false
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }, { signal, capture: true })
   root.addEventListener('click', event => {
     if (event.target instanceof Element && event.target.closest('[data-action="reset"]')) resetPosition()
   }, { signal })
-  root.querySelector<HTMLElement>('.music-player__meta')!.addEventListener('keydown', event => {
-    if (drag) return
+  root.addEventListener('keydown', event => {
+    if (drag || !(event.target instanceof Element) ||
+      !event.target.matches('.music-player__meta, [data-closed] #music-toggle')) return
     switch (event.key) {
       case 'ArrowRight': place(left + 24, top); break
       case 'ArrowLeft': place(left - 24, top); break
@@ -168,6 +181,7 @@ function movable(host: HTMLElement, root: HTMLElement, signal: AbortSignal) {
     event.preventDefault()
     event.stopPropagation()
   }, { signal })
+  document.querySelector('#hand-preview')?.addEventListener('previewmove', () => measure(), { signal })
   const observer = new ResizeObserver(measure)
   for (const item of [host, root, ...obstacles]) observer.observe(item)
   signal.addEventListener('abort', () => {

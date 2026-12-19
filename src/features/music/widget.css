@@ -43,13 +43,7 @@
 .music-player button:is(:hover, :focus-visible, [aria-pressed='true']) { color: var(--gold) }
 .music-player button:focus-visible { outline-offset: -2px }
 .music-player button:disabled { opacity: .55; cursor: default }
-.music-player button[data-action='play'] {
-  background: linear-gradient(140deg, #fff0c8, var(--gold) 55%, #d3a461);
-  color: #081526;
-  box-shadow: 0 3px 14px #ffce7926;
-}
 .music-player [data-action='play'] svg { stroke-width: 2.25; fill: currentColor }
-.music-player button[data-action='play']:enabled:hover { background: #ffebbd }
 #music #music-toggle {
   position: static;
   width: 44px;
@@ -65,7 +59,8 @@
 #music-toggle svg { width: 16px; color: var(--gold) }
 .music-player:not([data-closed]) #music-toggle[aria-expanded='false'] svg { transform: rotate(180deg) }
 .music-player[data-closed] { width: 46px; padding: 0 }
-.music-player[data-closed] :is([data-action], .music-player__meta) { display: none }
+.music-player[data-closed] :is([data-action], .music-player__meta, #music-controls) { display: none }
+.music-player[data-closed] #music-toggle { touch-action: pinch-zoom; cursor: inherit }
 .music-player[data-closed] #music-toggle svg { width: 20px }
 .music-player__meta {
   padding-left: 10px;

@@ -6,6 +6,8 @@ import './styles/glass.css'
 
 const startup = document.querySelector<HTMLElement>('#startup-error')!
 function recoverPreload(event: Event) {
+  // Once mounted, optional features handle failed imports without losing the scene or audio.
+  if (startup.hidden) return
   const key = `christmas-tree-memory:preload:${import.meta.env.BASE_URL}`
   try {
     if (sessionStorage.getItem(key) === import.meta.url) return

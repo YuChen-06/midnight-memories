@@ -33,7 +33,7 @@ test('floating music player on Pages', async context => {
   const toggle = page.locator('#music-toggle')
   const meta = player.locator('.music-player__meta')
   const button = name => page.getByRole('button', { name, exact: true })
-  const stable = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  const stable = (tab = page) => tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   const checkPosition = async () => {
     await stable()
     const box = await player.boundingBox()
@@ -48,7 +48,51 @@ test('floating music player on Pages', async context => {
     assert.ok(await player.evaluate(root => root.scrollWidth <= root.clientWidth))
     return box
   }
-  await context.test('first visit plays one track, pause survives help, collapse preserves playback, close releases it', async () => {
+  await context.test('reading mode note drags from its SVG without opening or restarting the track', async t => {
+    const reading = await browser.newPage({ viewport: { width: 960, height: 640 }, reducedMotion: 'reduce' })
+    t.after(() => reading.close())
+    await reading.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        return type === 'webgl2' ? null : get.call(this, type, ...args)
+      }
+    })
+    await reading.goto(server.resolvedUrls.local[0])
+    const note = reading.locator('.reading-mode #music-toggle')
+    await note.click()
+    await reading.waitForFunction(() => document.querySelector('audio')?.currentTime > 0)
+    const track = await reading.locator('audio').elementHandle()
+    const start = await track.evaluate(audio => audio.currentTime)
+    await reading.click('[data-action="close"]')
+    await stable(reading)
+    const svg = await note.locator('svg').boundingBox()
+    await reading.mouse.move(svg.x + svg.width / 2, svg.y + svg.height / 2)
+    await reading.mouse.down()
+    await reading.mouse.move(368, 265, { steps: 4 })
+    await reading.mouse.up()
+    const at = await note.boundingBox()
+    assert.ok(Math.abs(at.x + at.width / 2 - 368) < 2 && Math.abs(at.y + at.height / 2 - 265) < 2)
+    assert.equal(await note.getAttribute('aria-label'), '打开播放器')
+    await note.press('ArrowRight')
+    assert.ok(Math.abs((await note.boundingBox()).x - at.x - 24) < 2)
+    await note.press('Enter')
+    await reading.getByRole('button', { name: '收起播放器' }).waitFor()
+    await stable(reading)
+    const expanded = await reading.locator('.music-player').boundingBox()
+    assert.ok(Math.abs(expanded.x - at.x - 24) < 2 && Math.abs(expanded.y - at.y) < 2)
+    assert.ok(await track.evaluate((audio, time) => audio === document.querySelector('audio') &&
+      !audio.paused && audio.currentTime > time, start))
+    await reading.click('[data-action="close"]')
+    await stable(reading)
+    await note.press('Home')
+    const home = await note.boundingBox()
+    assert.ok(home.x < 60 && home.y > 540)
+    await note.click()
+    assert.equal(await note.getAttribute('aria-expanded'), 'true')
+    await reading.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
+    assert.ok(await track.evaluate(audio => !audio.isConnected && !audio.hasAttribute('src') && audio.paused))
+  })
+  await context.test('first visit plays one track, pause survives help and minimizing preserves playback', async () => {
     const box = await checkPosition()
     assert.ok(box.x < 60 && box.y > 720)
     assert.equal(await toggle.getAttribute('aria-label'), '展开播放器')
@@ -73,12 +117,16 @@ test('floating music player on Pages', async context => {
     await button('单曲循环').click()
     const audio = await page.locator('audio').elementHandle()
     assert.ok(await audio.evaluate(node => !node.loop))
-    await button('关闭播放器').click()
-    assert.ok(await audio.evaluate(node => !node.isConnected && !node.hasAttribute('src') && node.paused))
+    const before = await audio.evaluate(node => node.currentTime)
+    await button('最小化播放器').click()
+    assert.ok(await audio.evaluate(node => node.isConnected && node.hasAttribute('src') && !node.paused))
     assert.equal(await page.evaluate(() => document.activeElement.id), 'music-toggle')
     await button('打开播放器').click()
-    await button('关闭播放器').waitFor()
-    assert.equal(await page.locator('audio').getAttribute('src'), null)
+    await button('最小化播放器').waitFor()
+    assert.equal(await page.locator('audio').count(), 1)
+    assert.ok(await audio.evaluate((node, time) => node === document.querySelector('audio') &&
+      !node.loop && !node.paused && node.currentTime > time, before))
+    assert.equal(requests.filter(path => path.endsWith('/midnight-memories/demo/snowfall.mp3')).length, 1)
   })
   await context.test('free drop, independent controls, keyboard steps, reset and capture loss', async () => {
     const initial = await checkPosition()
@@ -127,8 +175,11 @@ test('floating music player on Pages', async context => {
     const grip = await meta.boundingBox()
     const start = { x: grip.x + 16, y: grip.y + 16 }
     await touch('touchStart', start)
-    await touch('touchMove', { x: 365, y: 145 })
+    await touch('touchMove', { x: start.x + 60, y: 245 })
     await touch('touchEnd')
+    const direct = await checkPosition()
+    assert.ok(Math.abs(direct.x - initial.x - 60) < 2 && Math.abs(direct.y - initial.y - (245 - start.y)) < 2)
+    await meta.press('Home')
     assert.deepEqual(await checkPosition(), initial)
     for (const end of ['touchCancel', 'touchEnd']) {
       await touch('touchStart', start)
@@ -146,18 +197,22 @@ test('floating music player on Pages', async context => {
       node.style.width = '146px'
       node.style.height = '150px'
     })
-    const previewBox = await panel.boundingBox()
-    await touch('touchStart', { x: moved.x + 80, y: moved.y + 25 })
-    await page.waitForSelector('.music-player[data-dragging]')
-    await touch('touchMove', { x: 220, y: 85 })
-    await touch('touchEnd')
+    await checkPosition()
+    await panel.evaluate(node => {
+      const rect = node.getBoundingClientRect()
+      const player = document.querySelector('.music-player').getBoundingClientRect()
+      node.style.transform = `translate(${240 - rect.x}px, ${player.bottom - 12 - rect.y}px)`
+      node.dispatchEvent(new Event('previewmove'))
+    })
     const shifted = await checkPosition()
-    assert.ok(Math.abs(shifted.y - previewBox.y - previewBox.height - 6) < 2)
+    assert.ok(Math.abs(shifted.y - moved.y + 18) < 2)
     await panel.evaluate(node => {
       node.hidden = true
       node.style.width = ''
       node.style.height = ''
+      node.style.transform = ''
     })
+    assert.deepEqual(await checkPosition(), moved)
     await button('展开播放器').tap()
     await button('收起播放器').waitFor()
     await page.setViewportSize({ width: 844, height: 390 })
@@ -179,8 +234,28 @@ test('floating music player on Pages', async context => {
     await checkPosition()
     await page.tap('#back')
     await button('展开播放器').tap()
-    await button('关闭播放器').tap()
-    assert.equal(await page.locator('audio').count(), 0)
+    await button('最小化播放器').tap()
+    await button('打开播放器').waitFor()
+    assert.equal(await page.locator('audio').count(), 1)
+    assert.ok(await page.locator('#music-controls').evaluate(node => node.inert))
+    const mini = await checkPosition()
+    const origin = { x: mini.x + mini.width / 2, y: mini.y + mini.height / 2 }
+    await touch('touchStart', origin)
+    await touch('touchMove', { x: 240, y: 210 })
+    await touch('touchCancel')
+    assert.deepEqual(await checkPosition(), mini)
+    await touch('touchStart', origin)
+    await touch('touchMove', { x: 240, y: 210 })
+    await touch('touchEnd')
+    const note = await checkPosition()
+    assert.ok(Math.abs(note.x + note.width / 2 - 240) < 2 && Math.abs(note.y + note.height / 2 - 210) < 2)
+    await button('打开播放器').tap()
+    await button('收起播放器').waitFor()
+    const open = await checkPosition()
+    assert.ok(Math.abs(open.y - note.y) < 2 && open.width > 260)
+    await button('最小化播放器').tap()
+    await button('打开播放器').waitFor()
+    assert.deepEqual(await checkPosition(), note)
     assert.deepEqual(errors, [])
     await session.detach()
   })

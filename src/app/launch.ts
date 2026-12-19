@@ -30,22 +30,18 @@ export async function launch(signal: AbortSignal, config: RuntimeConfig) {
   if (!experience.music.enabled) return
   const host = document.querySelector<HTMLElement>('#music')!
   const toggle = document.querySelector<HTMLButtonElement>('#music-toggle')!
-  const { root, play, reset } = musicWidget(host, toggle, experience.music, signal)
+  const { root, play } = musicWidget(host, toggle, experience.music, signal)
   let dispose: (() => void) | undefined
   function open(event?: MouseEvent) {
     if (dispose) return
-    reset()
     dispose = mountMusic(root, experience.music, !event ? 'auto' : event.currentTarget === play ? 'play' : 'expand')
-    root.querySelector('[data-action="close"]')!.addEventListener('click', () => {
-      dispose?.()
-      dispose = undefined
-      reset(true)
-      toggle.focus({ preventScroll: true })
-    }, { once: true, signal })
   }
   toggle.addEventListener('click', open, { signal })
   play.addEventListener('click', open, { signal })
   if (!experience.privateBuild) open()
+  window.addEventListener('pagehide', event => {
+    if (!event.persisted) dispose?.()
+  }, { signal })
   signal.addEventListener('abort', () => {
     dispose?.()
     toggle.disabled = false

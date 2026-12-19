@@ -1,6 +1,6 @@
 import { connect, createHandWarmup } from './connect'
 import type { HandControlSnapshot, HandInput } from './contract'
-import './preview.css'
+import { mountPreview } from './preview'
 
 export function mountHandControl(action: (input: { type: 'palm', x: number, y: number, strength: number }) => void) {
   const toggle = document.querySelector<HTMLButtonElement>('#hand')!
@@ -8,16 +8,7 @@ export function mountHandControl(action: (input: { type: 'palm', x: number, y: n
   const enable = document.querySelector<HTMLButtonElement>('#enable-hand')!
   const status = document.querySelector<HTMLElement>('#hand-status')!
   const canvas = document.querySelector('canvas')!
-  const preview = document.createElement('video')
-  preview.setAttribute('aria-hidden', 'true')
-  preview.disablePictureInPicture = true
-  const panel = document.createElement('div')
-  const fold = document.createElement('button')
-  panel.id = 'hand-preview'
-  panel.hidden = true
-  status.after(panel)
-  panel.append(status, fold)
-
+  toggle.type = enable.type = 'button'
   const events = new AbortController()
   const { signal } = events
   const warmup = createHandWarmup(signal)
@@ -25,12 +16,8 @@ export function mountHandControl(action: (input: { type: 'palm', x: number, y: n
   let timer: ReturnType<typeof setTimeout>
   let tracking = false
 
-  function showPreview(visible: boolean) {
-    panel.toggleAttribute('data-collapsed', !visible)
-    fold.textContent = visible ? '隐藏预览' : '显示预览'
-    fold.setAttribute('aria-expanded', String(visible))
-  }
-  fold.addEventListener('click', () => showPreview(panel.hasAttribute('data-collapsed')), { signal })
+  const preview = mountPreview(status, () => stop(), signal)
+  const { panel, video } = preview
 
   function input({ position, strength }: HandInput) {
     tracking = true
@@ -43,14 +30,14 @@ export function mountHandControl(action: (input: { type: 'palm', x: number, y: n
       action({ type: 'palm', x: 0, y: 0, strength: 0 })
     }
     if (state === 'active' && toggle.dataset.state === state) return
-    if (state === 'starting') {
-      panel.insertBefore(preview, fold)
-      showPreview(true)
-    }
+    if (state === 'starting') preview.start()
+    panel.toggleAttribute('data-active', state === 'active')
     const running = state === 'active' || state === 'starting'
     if (!running) {
       warmup.cancel()
-      preview.remove()
+      preview.finish()
+      panel.removeAttribute('data-collapsed')
+      video.remove()
     }
     toggle.dataset.state = state
     toggle.setAttribute('aria-pressed', String(running))
@@ -59,6 +46,7 @@ export function mountHandControl(action: (input: { type: 'palm', x: number, y: n
     panel.hidden = status.hidden = state === 'idle'
     if (state === 'error') {
       status.textContent = error === 'Video permission denied' ? '未获摄像头授权，仍可拖动探索。'
+        : error === 'Video busy' ? '摄像头可能被占用，请关闭其他相机应用后重试。'
         : error === 'Video access unavailable' ? '未找到可用的摄像头。'
         : error === 'Unsupported' ? '此浏览器暂不支持手势互动。'
         : '手势暂不可用，已关闭摄像头。'
@@ -83,7 +71,7 @@ export function mountHandControl(action: (input: { type: 'palm', x: number, y: n
     // download behind a Worker that is already starting.
     warmup.cancelPending()
     try {
-      control ??= connect(input, update, signal, preview)
+      control ??= connect(input, update, signal, video)
       control.start()
     } catch {
       update({ state: 'error', source: 'mouse', error: 'Unsupported' })
@@ -124,7 +112,5 @@ export function mountHandControl(action: (input: { type: 'palm', x: number, y: n
     toggle.disabled = false
     info.hidePopover()
     status.hidden = true
-    panel.before(status)
-    panel.remove()
   }
 }

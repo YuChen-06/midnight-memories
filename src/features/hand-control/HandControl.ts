@@ -131,7 +131,8 @@ export function createHandControl(options: HandControlOptions = {}) {
           }
           startFrames = await capture(stream, signal, queue.submit, fail, options.preview)
           activate()
-        }).catch(error => fail(error?.name === 'NotAllowedError' ? 'Video permission denied' : 'Video access unavailable'))
+        }).catch(error => fail(error?.name === 'NotAllowedError' ? 'Video permission denied'
+          : error?.name === 'NotReadableError' ? 'Video busy' : 'Video access unavailable'))
       }
       worker = options.createWorker(signal)
       if (signal.aborted) return worker.terminate()
