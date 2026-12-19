@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { reader } from './tools/reader.ts'
 import { handAssets } from './tools/hand-assets.ts'
 import { parseEnv } from 'node:util'
 import { basename, join, resolve } from 'node:path'
@@ -102,9 +103,11 @@ export default defineConfig(({ mode, command, isPreview }) => {
           this.error('The personal build requires its own manifest')
         }
       },
-      transformIndexHtml() {
+      transformIndexHtml(html) {
+        if (personal || command !== 'build') html = html.replace(/<a id="startup-read"[^>]+>直接阅读<\/a>/, '')
+        if (!personal && !primary) return html
         if (primary) return [{ tag: 'meta', attrs: { name: 'experience', content: 'primary' } }]
-        if (personal) return [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex, nofollow, noarchive' } }]
+        if (personal) return { html, tags: [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex, nofollow, noarchive' } }] }
       },
       writeBundle(output, bundle) {
         if (!output.dir) return
@@ -132,6 +135,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
             .replace('/demo/*', '/media/*')
           headers += '\n/versioned/*\n  Cache-Control: public, max-age=31536000, immutable\n'
         } else {
+          writeFileSync(join(output.dir, 'read.html'), reader())
           writeFileSync(join(output.dir, 'robots.txt'), 'User-agent: *\nAllow: /\n')
           mkdirSync(join(output.dir, 'hand-v1/wasm'), { recursive: true })
           for (const file of handAssets.keys()) {

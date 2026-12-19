@@ -42,16 +42,19 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   let dialogMotion: gsap.core.Timeline | undefined
   let viewerMotion: gsap.core.Timeline | undefined
   let photoFocus: PhotoFocus | undefined
-  let contextLost = false
+  let introDone = false
+  let rendered = false
   const focusProgress = { value: 0 }
   const viewerCopy = element('#viewer-copy')
   const print = element('.print')
   main.dataset.sceneState = 'booting'
+  main.dataset.firstFrame = 'false'
+  delete main.dataset.renderer
 
   document.querySelectorAll<HTMLElement>('[data-icon]').forEach(target => {
     setIcon(target, target.dataset.icon!)
   })
-  const scene = createScene(canvas, manifest, {
+  let scene = createScene(canvas, manifest, {
     group: select,
     blank: () => { if (navigation.group) select() },
     settled: () => navigation.settle(),
@@ -67,32 +70,78 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
         tip.style.transform = `translate(${event.clientX}px, ${event.clientY - 20}px) translate(-50%,-100%)`
       }
     },
-    lost(lost) {
-      contextLost = lost
-      main.dataset.sceneState = lost ? 'lost' : 'interactive'
-      if (lost) finishIntro?.()
-      showIndex(lost)
+    lost() {
+      enterReading('lost')
+    },
+    firstFrame() {
+      rendered = true
+      main.dataset.firstFrame = 'true'
+      if (!fallback.hidden) showIndex(false)
+      main.dataset.renderer = 'webgl'
+      main.dataset.sceneState = introDone ? 'interactive' : 'first-frame'
+      main.inert = !introDone
+    },
+    failed() {
+      enterReading('reading')
+      disposeHands?.()
+      disposeHands = undefined
+      const failed = scene
+      scene = undefined
+      failed?.dispose()
     },
     collectionBottom: () => toolbar.getBoundingClientRect().top,
   })
-  const finishIntro = playIntro(scene, motion.matches, () => { main.dataset.sceneState = scene ? 'interactive' : 'reading' })
-  const disposeHands = scene && !experience.privateBuild ? mountHandControl(scene.action) : undefined
+  const finishIntro = playIntro(scene, motion.matches, () => {
+    introDone = true
+    if (rendered) main.dataset.sceneState = 'interactive'
+    else if (scene && fallback.hidden) main.inert = true
+  })
+  let disposeHands = scene && !experience.privateBuild ? mountHandControl(scene.action) : undefined
+  function enterReading(state: 'lost' | 'reading') {
+    rendered = false
+    main.dataset.firstFrame = 'false'
+    main.dataset.sceneState = state
+    showIndex(true)
+    finishIntro?.()
+    main.inert = false
+    if (!document.querySelector('dialog[open]') && !fallback.contains(document.activeElement)) {
+      focusIndex()
+    }
+  }
   const toolbarObserver = new ResizeObserver(() => scene?.fitCollection())
   toolbarObserver.observe(toolbar)
   element('#hand-hint').hidden = !disposeHands
   function showIndex(visible: boolean) {
+    const logout = document.getElementById('logout')
+    if (logout) (visible ? indexPanel : element('.guide-copy')).append(logout)
+    const focusWasInFallback = fallback.contains(document.activeElement)
+    dismissIndex()
     fallback.hidden = !visible
     jump.hidden = visible
     canvas.hidden = visible
     main.classList.toggle('reading-mode', visible)
+    canvas.style.removeProperty('visibility')
     main.dataset.renderer = visible ? 'fallback' : 'webgl'
-    main.dataset.sceneState = visible ? 'reading' : 'interactive'
     if (visible) {
       indexPanel.removeAttribute('popover')
       fallback.append(indexPanel)
     } else {
       indexPanel.setAttribute('popover', 'auto')
       jump.after(indexPanel)
+      if (focusWasInFallback) jump.focus({ preventScroll: true })
+    }
+  }
+  function focusIndex() {
+    const button = nav.querySelector<HTMLElement>('[aria-pressed="true"]') ?? nav.querySelector('button')
+    button?.focus()
+  }
+  function restoreFocus(trigger?: HTMLElement) {
+    if (!fallback.hidden) {
+      if (trigger && fallback.contains(trigger)) trigger.focus()
+      else focusIndex()
+    } else {
+      const target = trigger && !fallback.contains(trigger) && !indexPanel.contains(trigger) ? trigger : jump
+      target.focus({ preventScroll: true })
     }
   }
   function dismissIndex() {
@@ -114,7 +163,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
       letterSession = undefined
       navigation.back()
       scene?.setModal(false)
-      trigger.focus({ preventScroll: true })
+      restoreFocus(trigger)
     }
     const cancel = (event: KeyboardEvent) => {
       if (event.key === 'Escape') finish()
@@ -131,12 +180,6 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
       invitation.title = 'Invitation unavailable. Try again.'
     }
   }
-  if (!scene) {
-    showIndex(true)
-    pause.hidden = true
-    element('.hints').hidden = true
-    element('#help').hidden = true
-  }
   const groups = manifest.groups.map(group => {
     const button = document.createElement('button')
     setIcon(button, group.icon)
@@ -144,21 +187,40 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     button.setAttribute('aria-pressed', 'false')
     button.onclick = () => {
       dismissIndex()
-      if (!jump.hidden) jump.focus({ preventScroll: true })
+      if (jump.hidden) button.focus()
+      else jump.focus({ preventScroll: true })
       select(group)
     }
     nav.append(button)
     return button
   })
+  fallback.querySelectorAll<HTMLButtonElement>('[data-fallback-group]').forEach(button => {
+    const index = Number(button.dataset.fallbackGroup)
+    const group = manifest.groups[index]
+    button.hidden = !group
+    if (!group) return
+    button.setAttribute('aria-label', `打开${group.title}相册`)
+    button.onclick = () => {
+      button.focus()
+      select(group)
+    }
+  })
+  const letterHotspot = fallback.querySelector<HTMLButtonElement>('[data-fallback-letter]')
+  if (letterHotspot) {
+    letterHotspot.hidden = !experience.letter.enabled
+    letterHotspot.onclick = () => openLetter(letterHotspot)
+  }
+  if (!scene) enterReading('reading')
 
   function select(group?: MemoryGroup) {
     if (letterSession) return
     const previous = navigation.group
-    if (group) navigation.toggle(group)
-    else navigation.back()
+    if (group) {
+      if (fallback.hidden || group !== previous) navigation.toggle(group)
+    } else navigation.back()
     if (!scene) {
       navigation.settle()
-      openMemory(0)
+      if (group) openMemory(0)
       return
     }
     groups.forEach((button, index) => {
@@ -166,9 +228,9 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     })
     toolbar.hidden = !navigation.group
     element('.hints').hidden = !!navigation.group
-    if (!navigation.group && previous) canvas.focus({ preventScroll: true })
+    if (fallback.hidden && !navigation.group && previous) canvas.focus({ preventScroll: true })
     showPage()
-    if (contextLost && navigation.group) openMemory(0)
+    if (!fallback.hidden && navigation.group) openMemory(0)
   }
 
   function showPage(direction?: number) {
@@ -233,7 +295,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
         navigation.settle()
       }
       scene?.setModal(false)
-      returnFocus?.focus({ preventScroll: true })
+      restoreFocus(returnFocus)
     }
     if (motion.matches) return finish()
     if (dialog === viewer) {
@@ -421,6 +483,9 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     media?.abort()
     letterSession?.abort()
     disposeHands?.()
+    fallback.querySelectorAll<HTMLButtonElement>('[data-fallback-group], [data-fallback-letter]').forEach(button => {
+      button.onclick = null
+    })
     invitation.onclick = null
     invitation.hidden = true
     finishIntro?.()

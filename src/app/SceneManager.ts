@@ -31,7 +31,9 @@ interface Events {
   memory: (memory: Memory) => void
   letter?: () => void
   hover: (title?: string, event?: Point) => void
-  lost: (lost: boolean) => void
+  lost: () => void
+  firstFrame: () => void
+  failed: () => void
   collectionBottom: () => number
 }
 
@@ -43,13 +45,33 @@ export interface PhotoFocus {
 }
 
 export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Events) {
-  canvas.addEventListener('webglcontextcreationerror', event => {
-    if (import.meta.env?.DEV) console.warn('WebGL context creation failed',
-      'statusMessage' in event ? event.statusMessage || 'unknown' : 'unknown')
-  }, { once: true })
-  const context = canvas.getContext('webgl2', { alpha: false, powerPreference: 'high-performance' })
-  if (!context) return
-  const renderer = new WebGLRenderer({ canvas, context })
+  let renderer: WebGLRenderer | undefined
+  const listeners = new AbortController()
+  if (import.meta.env.DEV) canvas.addEventListener('webglcontextcreationerror', event => {
+    console.warn('WebGL context creation failed', 'statusMessage' in event ? event.statusMessage : 'unknown')
+  }, { once: true, signal: listeners.signal })
+  try {
+    const context = canvas.getContext('webgl2', { alpha: false, powerPreference: 'high-performance' })
+    if (!context) {
+      listeners.abort()
+      return
+    }
+    renderer = new WebGLRenderer({ canvas, context })
+    return setupScene(canvas, manifest, events, renderer, listeners)
+  } catch (error) {
+    listeners.abort()
+    renderer?.dispose()
+    if (import.meta.env.DEV) console.warn('WebGL initialization failed', error)
+    return
+  }
+}
+
+function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Events,
+  renderer: WebGLRenderer, listeners: AbortController) {
+  const context = renderer.getContext()
+  renderer.debug.onShaderError = (gl, program) => {
+    throw new Error(gl.getProgramInfoLog(program) || 'WebGL shader failed')
+  }
   const scene = new Scene()
   const backdrop = new TextureLoader().load(`${import.meta.env.BASE_URL}midnight.webp`)
   backdrop.colorSpace = SRGBColorSpace
@@ -57,6 +79,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   const camera = new PerspectiveCamera(36, 1, .1, 65)
   camera.position.set(0, .48, 15.2)
   const controls = new OrbitControls(camera, canvas)
+  listeners.signal.addEventListener('abort', () => controls.dispose(), { once: true })
   controls.target.set(0, -.71, 0)
   controls.enablePan = false
   controls.enableDamping = true
@@ -92,7 +115,6 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   composer.addPass(bloom)
   composer.addPass(new OutputPass())
 
-  const listeners = new AbortController()
   const options = { signal: listeners.signal }
   const ray = new Raycaster()
   const pointer = new Vector2()
@@ -118,6 +140,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   let interacting = false
   let modal = false
   let lost = false
+  let awaitingFrame = true
   let pointerInside = false
   let pointerStrengthValue = 0
   let pointerStrengthTarget = 0
@@ -277,7 +300,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
   }, options)
 
   function action(input: SceneAction) {
-    if (lost || modal || canvas.closest('[inert]')) return
+    if (lost || awaitingFrame || modal || canvas.closest('[inert]')) return
     if (input.type === 'palm') {
       palmStrength = reduced ? 0 : MathUtils.clamp(input.strength, 0, 1)
       if (palmStrength) palmPointer.set(input.x, input.y)
@@ -350,7 +373,25 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     fitCollection()
   }
 
+  function fail(error: unknown) {
+    if (lost || listeners.signal.aborted) return
+    if (context.isContextLost()) return loseContext()
+    renderer.setAnimationLoop(null)
+    listeners.abort()
+    if (import.meta.env.DEV) console.warn('WebGL rendering failed', error)
+    events.failed()
+  }
+
   function render(now: number) {
+    if (lost || document.hidden || listeners.signal.aborted) return
+    try {
+      draw(now)
+    } catch (error) {
+      fail(error)
+    }
+  }
+
+  function draw(now: number) {
     const elapsed = last ? (now - last) / 1000 : 0
     const delta = Math.min(.08, elapsed)
     last = now
@@ -405,6 +446,14 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       for (const marker of ornaments.markers) marker.material.opacity *= intro.ornaments
     }
     composer.render(delta)
+    // A restored context needs a fresh draw, even when a dialog has paused the scene.
+    if (!awaitingFrame || lost) return
+    if (context.isContextLost()) return loseContext()
+    if (!renderer.info.render.calls || context.getError() !== context.NO_ERROR) {
+      throw new Error('WebGL did not render the first frame')
+    }
+    awaitingFrame = false
+    events.firstFrame()
   }
   function updateIntro() {
     dirty = true
@@ -424,20 +473,37 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     collection.transition?.paused(lost || document.hidden || modal)
     renderer.setAnimationLoop(lost || document.hidden ? null : render)
   }
+  function loseContext() {
+    if (lost) return
+    lost = awaitingFrame = true
+    syncLoop()
+    events.lost()
+  }
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault()
-    lost = true
-    syncLoop()
-    events.lost(true)
+    loseContext()
   }, options)
   canvas.addEventListener('webglcontextrestored', () => {
+    if (!lost || context.isContextLost()) return
     lost = false
-    resize()
-    syncLoop()
-    events.lost(false)
+    // Measure the real viewport without exposing the canvas before the first draw.
+    canvas.style.visibility = 'hidden'
+    canvas.hidden = false
+    try {
+      resize()
+      syncLoop()
+    } catch (error) {
+      fail(error)
+    }
   }, options)
   document.addEventListener('visibilitychange', syncLoop, options)
-  window.addEventListener('resize', resize, options)
+  window.addEventListener('resize', () => {
+    try {
+      resize()
+    } catch (error) {
+      fail(error)
+    }
+  }, options)
   resize()
   syncLoop()
   return {
@@ -480,7 +546,7 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
       }
     },
     focusPhoto(memory: Memory): PhotoFocus | undefined {
-      if (collection.transition || lost) return
+      if (collection.transition || lost || awaitingFrame) return
       const frame = collection.group
         ? collection.cards.find(card => card.userData.memory?.id === memory.id)
         : ornaments.find(memory)
@@ -520,7 +586,6 @@ export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, event
     dispose() {
       renderer.setAnimationLoop(null)
       listeners.abort()
-      controls.dispose()
       collection.dispose()
       ribbon.dispose()
       ornaments.dispose()

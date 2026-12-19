@@ -37,7 +37,7 @@ test('Pages production build in Chromium', async context => {
     await button(name).click()
   }
   const active = page.locator('nav [aria-pressed=true]')
-  const ready = () => page.locator('main:not(.arriving):not([inert]) canvas').waitFor()
+  const ready = () => page.locator('main:not(.arriving):not([inert])[data-scene-state]').waitFor({ state: 'attached' })
   const frame = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
 
   await context.test('the same artifact loads at the root and on Pages', async () => {
@@ -387,11 +387,14 @@ test('Pages production build in Chromium', async context => {
       })
       await tab.waitForSelector('#fallback')
       assert.ok(await tab.isVisible('#fallback nav'))
+      assert.equal(await tab.getAttribute('main', 'data-scene-state'), 'lost')
+      assert.equal(await tab.getAttribute('main', 'data-renderer'), 'fallback')
       await tab.tap('nav button:first-child')
       await tab.waitForSelector('#viewer[open]')
       await tab.tap('#viewer .close')
       await tab.evaluate(() => window.loss.restoreContext())
       await tab.waitForSelector('#fallback', { state: 'hidden' })
+      await tab.waitForSelector('main[data-scene-state="interactive"][data-first-frame="true"] canvas')
       await tab.tap('#back')
       await tab.touchscreen.tap(259, 340)
       await tab.waitForSelector('#viewer[open]')
@@ -427,6 +430,8 @@ test('Pages production build in Chromium', async context => {
     assert.ok(await page.isVisible('#fallback-tree'))
     assert.equal(await page.locator('#fallback nav button').count(), 5)
     assert.ok(await page.isVisible('#fallback nav'))
+    assert.equal(await page.locator('#fallback .fallback-hotspot').count(), 3)
+    assert.equal(await page.locator('main').getAttribute('data-scene-state'), 'reading')
     await page.locator('nav button:first-child').press('Enter')
     await viewer.waitFor()
     await page.keyboard.press('Escape')

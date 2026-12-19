@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
+import { reader } from '../tools/reader.ts'
 import { handAssets } from '../tools/hand-assets.ts'
 
 const worker = 'christmas-tree-memory-demo'
@@ -51,7 +52,7 @@ export function inspectDemo(root = 'dist', target = 'pages') {
     } else if (/^(demo\/\d\d(-sm)?\.webp|demo\/snowfall\.mp3|star\.svg|midnight\.webp)$/.test(path)) {
       media.update(path).update(bytes)
     } else {
-      requireCheck(/^(index\.html|_headers|robots\.txt|font-licenses\.txt|three-license\.txt|assets\/(?:hand\.worker|[\w-]+)-[\w-]{8}\.(js|css|woff2?))$/.test(path), 'Unexpected public file')
+      requireCheck(/^(index\.html|read\.html|_headers|robots\.txt|font-licenses\.txt|three-license\.txt|assets\/(?:hand\.worker|[\w-]+)-[\w-]{8}\.(js|css|woff2?))$/.test(path), 'Unexpected public file')
       if (/\.(html|css|js)$/.test(path) || path === '_headers') {
         let text = bytes.toString()
         if (/^assets\/LivePhotoPlayer-[\w-]{8}\.js$/.test(path)) {
@@ -71,6 +72,7 @@ export function inspectDemo(root = 'dist', target = 'pages') {
   requireCheck(media.digest('hex') === '5d8eb88149265010e013dbdf8aa3e8864c50bff447adcf4af2f277bc0a5a7c7e', 'Unreviewed demo media')
   const html = read(`${root}/index.html`)
   for (const file of handAssets.keys()) requireCheck(files.has(`hand-v1/${file}`), 'Missing hand asset')
+  requireCheck(files.get('read.html') === sha(reader()) && html.includes('id="startup-read"'), 'Missing or modified reader')
   const primary = target === 'primary'
   requireCheck(html.includes('name="experience" content="primary"') === primary, 'Wrong experience target')
   const adapters = [...files.keys()].filter(path => /^assets\/connect-[\w-]{8}\.js$/.test(path))

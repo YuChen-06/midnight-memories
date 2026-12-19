@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { chromium } from 'playwright'
+import { preview } from 'vite'
+import { inventory } from '../deploy/demo.mjs'
+
+test('frozen Pages subpath supports touch, keyboard and independent reading', async t => {
+  const before = inventory('pages')
+  const server = await preview({ mode: 'pages', base: '/midnight-memories/', preview: { host: '127.0.0.1', port: 0 } })
+  t.after(() => server.close())
+  const url = server.resolvedUrls.local[0]
+  assert.equal(new URL(url).pathname, '/midnight-memories/')
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH })
+  t.after(() => browser.close())
+  for (const failure of ['null', 'throw']) {
+    const page = await browser.newPage({ hasTouch: true, reducedMotion: 'reduce', viewport: { width: 320, height: 640 } })
+    await page.addInitScript(mode => {
+      const get = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+        if (type !== 'webgl2') return get.call(this, type, ...args)
+        if (mode === 'throw') throw new Error('Simulated initialization failure')
+        return null
+      }
+    }, failure)
+    await page.goto(url)
+    await page.waitForSelector('main[data-scene-state="reading"] #fallback-tree')
+    assert.equal(await page.locator('#code, #hand:visible').count(), 0)
+    await page.tap('[data-fallback-group="1"]')
+    await page.waitForSelector('#viewer[open]')
+    assert.equal(await page.textContent('#title'), 'Rosewater')
+    await page.tap('#next')
+    assert.equal(await page.textContent('#title'), 'Northern Lights')
+    await page.tap('#viewer .close')
+    await page.locator('[data-fallback-group="1"]').press('Enter')
+    await page.waitForSelector('#viewer[open]')
+    await page.keyboard.press('Escape')
+    await page.tap('[data-fallback-letter]')
+    await page.waitForSelector('#letter[data-letter-state=open]')
+    assert.match(await page.textContent('#letter-body'), /winter world/)
+    await page.keyboard.press('Escape')
+    await page.locator('[data-fallback-letter]:focus').waitFor()
+    await page.close()
+  }
+  for (const script of ['index', 'three-core']) {
+    const page = await browser.newPage({ reducedMotion: 'reduce' })
+    await page.route('**/assets/' + script + '-*.js', route => route.abort())
+    await page.goto(url)
+    await page.click('#startup-read')
+    await page.locator('summary').filter({ hasText: 'Getaways' }).click()
+    await page.waitForFunction(() => document.querySelector('details[open] img')?.naturalWidth > 0)
+    assert.match(await page.innerText('details[open]'), /Rosewater/)
+    await page.locator('summary').last().click()
+    assert.match(await page.innerText('details:last-child'), /winter world/)
+    await page.goto(url)
+    await page.unrouteAll()
+    await page.click('#startup-retry')
+    await page.waitForSelector('main:not([inert]) :is(canvas, #fallback):visible')
+    await page.close()
+  }
+  assert.deepEqual(inventory('pages'), before)
+})
