@@ -137,6 +137,7 @@ form.addEventListener('submit', async event => {
     })
     if (response.status === 204) {
       message.textContent = '欢迎。'
+      try { sessionStorage.removeItem('tree-arrived') } catch {}
       location.replace('/')
       return
     }

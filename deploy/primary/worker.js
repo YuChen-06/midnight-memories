@@ -70,7 +70,8 @@ async function authorized(request, env, origin) {
   const remaining = Number(expires) - Math.floor(Date.now() / 1000)
   if (remaining <= 0 || remaining > lifetime) return false
   const bytes = Uint8Array.from(atob(signature), char => char.charCodeAt(0))
-  return crypto.subtle.verify('HMAC', await keyFor(env), bytes, encode(`${origin}:${env.PRIMARY_PIN}:${expires}.${id}`))
+  const verified = await crypto.subtle.verify('HMAC', await keyFor(env), bytes, encode(`${origin}:${env.PRIMARY_PIN}:${expires}.${id}`))
+  return verified && remaining
 }
 
 async function asset(request, env) {
@@ -111,7 +112,15 @@ async function route(request, env) {
       typeof env.PIN_LIMITER?.limit !== 'function' || typeof env.ASSETS?.fetch !== 'function') return status(503)
   if (api) return unlock(request, env, origin)
   if (!['GET', 'HEAD'].includes(request.method)) return status(405, { Allow: 'GET, HEAD' })
-  if (await authorized(request, env, origin)) return asset(request, env)
+  const remaining = await authorized(request, env, origin)
+  if (remaining && pathname === '/api/session') {
+    const info = await env.ASSETS.fetch(new Request(origin + '/score.json'))
+    if (info.status === 404) return Response.json({ remaining })
+    if (!info.ok) return status(503)
+    const { title } = await info.json()
+    return Response.json({ remaining, title })
+  }
+  if (remaining) return asset(request, env)
   if (pathname !== '/' && pathname !== '/index.html') return status(401)
   return gate(request.method)
 }

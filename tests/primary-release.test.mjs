@@ -28,7 +28,7 @@ function fixture(t) {
   const env = { ...process.env }
   t.after(() => {
     process.chdir(root)
-    for (const name of ['SESSION_SECRET', 'CLOUDFLARE_ACCOUNT_ID']) {
+    for (const name of ['SESSION_SECRET', 'CLOUDFLARE_ACCOUNT_ID', 'MM_PRIMARY_SYNTHETIC']) {
       if (env[name] === undefined) delete process.env[name]
       else process.env[name] = env[name]
     }
@@ -147,6 +147,9 @@ test('staging cleans up secrets, pins the stable version and permits only mainte
   const { state, cli } = fixture(t)
   await cli('dry-run')
   assert.equal((await cli('stage-maintenance')).recovery, maintenance)
+  delete process.env.MM_PRIMARY_SYNTHETIC
+  await assert.rejects(cli('upload'), /protected audio package/)
+  process.env.MM_PRIMARY_SYNTHETIC = '1'
   state.fail = true
   await assert.rejects(cli('upload'), /upload error/)
   assert.ok(!existsSync(state.file))

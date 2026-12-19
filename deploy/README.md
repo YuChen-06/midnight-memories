@@ -6,6 +6,15 @@ Pages CI installs the locked dependencies, tests the code, checks the sample, bu
 
 ### Primary runbook
 
+Primary can add one authorized MP3 to a temporary copy of the inspected assets. Keep the input and package outside the checkout. With FFmpeg installed, set local shell variables `SOURCE`, `TITLE` and `MM_PRIMARY_AUDIO` (a new absolute directory), export them, and prepare once.
+
+```sh
+node --input-type=module -e "import { prepareTrack } from './deploy/primary-track.mjs'; const e = process.env; prepareTrack(e.SOURCE, e.TITLE, e.MM_PRIMARY_AUDIO)"
+unset SOURCE TITLE
+```
+
+Keep the same exported `MM_PRIMARY_AUDIO` for release tests, dry-run, upload and verification. Only the local Primary test and release tools read it. Upload requires that package or an explicit `MM_PRIMARY_SYNTHETIC=1` with no package. Neither belongs in Vite variables or Pages CI. Never publish a staged asset directory independently of the Worker.
+
 1. Use Node 24, `npm ci`, and Playwright Chromium (or an explicit valid `PLAYWRIGHT_EXECUTABLE_PATH`). Run `npm run test:release` on a clean release commit. Preserve the output inventories. Set `NGINX_BINARY` for the optional isolated Unix socket test.
 2. Run `npm run deploy:primary` to read the mapping, live 100% version, pending IDs, endpoint switches and binding types. Compare the account and recent versions. Inspect account rate-limit namespaces before first use. Abort on ambiguity. The existing workers.dev and preview switches can remain enabled on migration. The script deliberately does not sync triggers. Non-production origins are rejected before asset access, including preview URLs.
 3. Run `npm run deploy:primary -- dry-run` and match the primary inventory to the release report. This freezes the commit, lockfile, sources, configs and assets in .wrangler. No production values are needed. Demo commands only perform static checks. Never deploy the default config.

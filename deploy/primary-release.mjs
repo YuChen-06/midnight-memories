@@ -1,12 +1,14 @@
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
 import { isDeepStrictEqual } from 'node:util'
 import { inventory, verifyMapping, withoutEdgeScripts } from './demo.mjs'
+
+import { stageTrack, trackRecord } from './primary-track.mjs'
 
 const config = 'wrangler.primary.jsonc'
 const recoveryConfig = 'deploy/primary/maintenance.jsonc'
@@ -44,13 +46,13 @@ function snapshot() {
   const artifact = inventory('primary')
   const sources = createHash('sha256')
   const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--',
-    config, 'deploy/primary', 'deploy/primary-release.mjs', 'deploy/demo.mjs', 'tools', 'src', 'public',
+    config, 'deploy/primary', 'deploy/primary-release.mjs', 'deploy/primary-track.mjs', 'deploy/demo.mjs', 'tools', 'src', 'public',
     'package.json', 'index.html', 'vite.config.ts', 'tsconfig.json'], { encoding: 'utf8', stdio: 'pipe' })
   for (const file of files.split('\0').filter(Boolean).sort()) {
     check(lstatSync(file).isFile(), 'Invalid Primary source')
     sources.update(file + '\0').update(createHash('sha256').update(readFileSync(file)).digest())
   }
-  return { ...artifact, sources: sources.digest('hex') }
+  return { ...artifact, track: trackRecord(process.env.MM_PRIMARY_AUDIO) ?? null, sources: sources.digest('hex') }
 }
 
 function fingerprint(record) {
@@ -190,7 +192,7 @@ async function verifySite(request, pin) {
   check(gate.includes('/api/unlock') && !/<canvas|<audio|assets\//i.test(gate), 'Primary gate unavailable')
   const html = read('dist-primary/index.html')
   const entry = html.match(/src="\.\/(assets\/index-[\w-]+\.js)"/)[1]
-  for (const path of ['/' + entry, '/demo/snowfall.mp3', '/hand-v1/hand_landmarker.task', '/read.html']) {
+  for (const path of ['/' + entry, '/score.mp3', '/score.json', '/demo/snowfall.mp3', '/hand-v1/hand_landmarker.task', '/read.html']) {
     await probe(path, 401)
   }
   const unlocked = await probe('/api/unlock', 204, { method: 'POST', headers: { Origin: origin }, body: await pin() })
@@ -226,11 +228,24 @@ export async function release(args, { run = wrangler, request = fetch, pin = hid
   validateConfig()
   // Recovery must still work with a missing or damaged local build.
   const record = action === 'rollback' ? undefined : inspect()
+  function withAssets(command) {
+    if (!record?.track) return command([])
+    const dir = mkdtempSync(join(tmpdir(), 'primary-assets-'))
+    try {
+      const assets = join(dir, 'dist')
+      cpSync('dist-primary', assets, { recursive: true })
+      check(isDeepStrictEqual(inventory('primary'), inventory('primary', assets)), 'Staged asset mismatch')
+      stageTrack(process.env.MM_PRIMARY_AUDIO, assets, record.track)
+      return command(['--assets', assets])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
   const unchanged = () => check(isDeepStrictEqual(record, inspect()), 'Primary inventory or sources changed')
   if (action === 'dry-run') {
-    run(undefined, 'deploy', '--dry-run', '--no-autoconfig')
+    withAssets(args => run(undefined, 'deploy', '--dry-run', '--no-autoconfig', ...args))
     run(undefined, 'versions', 'upload', '--dry-run', '--maintenance-only')
-    run(undefined, 'versions', 'upload', '--dry-run')
+    withAssets(args => run(undefined, 'versions', 'upload', '--dry-run', ...args))
     unchanged()
     mkdirSync('.wrangler', { recursive: true })
     check(lstatSync('.wrangler').isDirectory(), 'Unsafe freeze directory')
@@ -294,11 +309,13 @@ export async function release(args, { run = wrangler, request = fetch, pin = hid
     return { action, verified: stable }
   }
   if (action === 'upload') {
+    check(record.track || process.env.MM_PRIMARY_SYNTHETIC === '1',
+      'Choose a protected audio package or explicitly select synthetic audio')
     for (const item of pending) maintenance(remote.view(item.id))
     const code = primaryBindings(active) ? undefined : await pin()
     check(await remote.current() === stable, 'Production changed before upload')
     unchanged()
-    const uploaded = upload(remote.command, code, message)
+    const uploaded = withAssets(args => upload((...flags) => remote.command(...flags, ...args), code, message))
     candidate(remote.view(uploaded))
     unchanged()
     check(await remote.current() === stable, 'Production changed during upload')
@@ -316,7 +333,10 @@ export async function release(args, { run = wrangler, request = fetch, pin = hid
 
 if (import.meta.main) {
   process.chdir(join(import.meta.dirname, '..'))
-  release(process.argv.slice(2)).then(result => console.log(result)).catch(error => {
+  release(process.argv.slice(2)).then(result => {
+    if (result && typeof result === 'object' && 'track' in result) result.track = !!result.track
+    console.log(result)
+  }).catch(error => {
     console.error(error instanceof ReleaseError ? error.message : 'Primary release failed. Check build, freeze and Cloudflare status.')
     process.exitCode = 1
   })

@@ -17,7 +17,7 @@ for (const mode of ['sample', 'demo', 'primary', 'pages']) {
   assert(!lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink(), 'Unsafe build directory')
   run('npm', 'run', 'build:' + mode)
 }
-const snapshot = () => ['demo', 'pages', 'primary'].map(inventory)
+const snapshot = () => ['demo', 'pages', 'primary'].map(target => inventory(target))
 const frozen = snapshot()
 console.log(frozen)
 run('npm', 'run', 'deploy:demo', '--', '--check-built')

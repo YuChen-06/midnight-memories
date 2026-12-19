@@ -36,6 +36,7 @@ export function inspectDemo(root = 'dist', target = 'pages') {
   requireCheck(sha(read('src/content/demo.ts')) === 'aa20a0ad7507e8a7a93bbf2f38eee729867c7b7a8e03d1bf5ca48f65acbeee06' &&
     sha(read('src/content/experience.ts')) === 'fcb75ec9c8e5a7bce1622d26ef96422529874654737460d619aeaf14e71390f5', 'Unreviewed demo content')
   const files = new Map()
+  let protectedReference = false
   const media = createHash('sha256')
   requireCheck(lstatSync(root).isDirectory(), 'Invalid output directory')
   for (const path of readdirSync(root, { recursive: true }).sort()) {
@@ -55,6 +56,7 @@ export function inspectDemo(root = 'dist', target = 'pages') {
       requireCheck(/^(index\.html|read\.html|_headers|robots\.txt|font-licenses\.txt|three-license\.txt|assets\/(?:hand\.worker|[\w-]+)-[\w-]{8}\.(js|css|woff2?))$/.test(path), 'Unexpected public file')
       if (/\.(html|css|js)$/.test(path) || path === '_headers') {
         let text = bytes.toString()
+        protectedReference ||= /score\.(?:mp3|json)|\/api\/session/i.test(text)
         if (/^assets\/LivePhotoPlayer-[\w-]{8}\.js$/.test(path)) {
           text = text.replace(/https:\/\/cdn\.apple-livephotoskit\.com\/lpk\/1\/livephotoskit\.js(?=["'`])/, '')
         }
@@ -75,6 +77,7 @@ export function inspectDemo(root = 'dist', target = 'pages') {
   requireCheck(files.get('read.html') === sha(reader()) && html.includes('id="startup-read"'), 'Missing or modified reader')
   const primary = target === 'primary'
   requireCheck(html.includes('name="experience" content="primary"') === primary, 'Wrong experience target')
+  requireCheck(primary === protectedReference, 'Private or remote reference mismatch')
   const adapters = [...files.keys()].filter(path => /^assets\/connect-[\w-]{8}\.js$/.test(path))
   requireCheck(adapters.length === 1 && html.includes(`href="./${adapters[0]}"`) &&
     read(`${root}/${adapters[0]}`).includes('getUserMedia'), 'Unexpected camera adapter')
@@ -127,8 +130,7 @@ export function withoutEdgeScripts(html) {
     .replace(/\s*<\/body>/, '</body>').trim()
 }
 
-export function inventory(target) {
-  const root = target === 'pages' ? 'dist' : `dist-${target}`
+export function inventory(target, root = target === 'pages' ? 'dist' : `dist-${target}`) {
   const files = inspectDemo(root, target)
   return { target, commit: git('rev-parse', 'HEAD'), lock: sha(readFileSync('package-lock.json')),
     files: files.size, digest: sha(JSON.stringify([...files])) }

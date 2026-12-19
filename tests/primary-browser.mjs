@@ -11,6 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { build } from 'vite'
 import { measure, recordCamera } from './camera-stages.mjs'
+import { stageTrack, trackRecord } from '../deploy/primary-track.mjs'
 import { inspectDemo } from '../deploy/demo.mjs'
 
 test('local HTTPS primary Worker gates the synthetic app, direct assets, refresh and logout', { timeout: 90000 }, async context => {
@@ -26,6 +27,8 @@ test('local HTTPS primary Worker gates the synthetic app, direct assets, refresh
   }
   const files = inspectDemo(outDir, 'primary')
   assert.throws(() => inspectDemo(outDir, 'pages'), /Wrong experience/)
+  const track = trackRecord(process.env.MM_PRIMARY_AUDIO)
+  if (track) stageTrack(process.env.MM_PRIMARY_AUDIO, outDir, track)
   const config = 'wrangler.primary.jsonc'
   await cp(config, join(cwd, config))
   await cp('deploy/primary', join(cwd, 'deploy/primary'), { recursive: true })
@@ -101,7 +104,7 @@ test('local HTTPS primary Worker gates the synthetic app, direct assets, refresh
   await input.waitFor()
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && !document.querySelector('canvas')))
   assert.equal(await page.locator('#digits span').count(), 6)
-  const paths = ['/demo/snowfall.mp3', '/hand-v1/hand_landmarker.task', '/read.html', '/index.html',
+  const paths = [track ? '/score.mp3' : '/demo/snowfall.mp3', '/score.json', '/api/session', '/hand-v1/hand_landmarker.task', '/read.html', '/index.html',
     '/' + [...files.keys()].find(path => /^assets\/index-.*\.js$/.test(path))]
   const request = page.context().request
   for (const path of paths) {
@@ -130,6 +133,21 @@ test('local HTTPS primary Worker gates the synthetic app, direct assets, refresh
   assert.equal(requests.filter(path => path === '/api/unlock').length, 2)
   assert.ok(!requests.some(path => path.includes('hand-v1')))
   assert.ok(await page.evaluate(() => document.cookie === '' && !!document.querySelector('meta[content="primary"]')))
+  if (track) {
+    const audio = page.locator('audio')
+    assert.equal(await audio.getAttribute('src'), paths[0])
+    if (await audio.evaluate(a => a.paused)) await page.click('[data-action=play]')
+    await page.waitForFunction(() => document.querySelector('audio').currentTime > 0)
+    await audio.evaluate(a => { a.currentTime = a.duration * .6 })
+    await page.waitForFunction(() => {
+      const a = document.querySelector('audio')
+      return !a.seeking && !a.paused && a.currentTime >= a.duration * .6
+    })
+    const complete = await request.get(origin + paths[0])
+    assert.equal(complete.status(), 200)
+    const { createHash } = await import('node:crypto')
+    assert.ok(createHash('sha256').update(await complete.body()).digest('hex') === track.audio)
+  }
   const audio = await request.get(origin + paths[0], { headers: { Range: 'bytes=1-4' } })
   assert.equal(audio.status(), 206)
   assert.equal((await audio.body()).length, 4)
@@ -178,5 +196,8 @@ test('local HTTPS primary Worker gates the synthetic app, direct assets, refresh
   })
   assert.equal(attempts.at(-1), 429)
   assert.ok(attempts.slice(0, -1).every(status => status === 401))
+  if (track) {
+    for (const path of ['score.mp3', 'score.json']) await rm(join(outDir, path))
+  }
   assert.deepEqual([...inspectDemo(outDir, 'primary')], [...files])
 })

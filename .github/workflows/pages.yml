@@ -31,11 +31,11 @@ jobs:
       - name: TypeScript check
         run: npm run check
 
-      - name: Ensure ImageMagick is available for conversion tests
+      - name: Ensure conversion tools are available for synthetic tests
         run: |
-          if ! command -v magick && ! convert -version 2>/dev/null | grep -q ImageMagick; then
+          if ! command -v ffmpeg || { ! command -v magick && ! convert -version 2>/dev/null | grep -q ImageMagick; }; then
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends imagemagick
+            sudo apt-get install -y --no-install-recommends imagemagick ffmpeg
           fi
 
       - name: Run tests

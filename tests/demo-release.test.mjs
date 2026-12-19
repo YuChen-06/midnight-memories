@@ -45,7 +45,7 @@ test('the demo inventory rejects extra files, links, private imports and changed
   assert.throws(() => inspectDemo(outDir), /Unreviewed hand asset/)
   writeFileSync(task, model)
   const extra = join(outDir, 'assets/extra-12345678.js')
-  for (const value of ['private/manifest.ts', 'SoftAccessGate', 'local-track.mp3', 'pin=' + '0'.repeat(9), JSON.stringify({ pin: '1'.repeat(9) }), '/api/unlock', 'https://example.org/photo', 'getUserMedia(navigator.mediaDevices)']) {
+  for (const value of ['private/manifest.ts', 'SoftAccessGate', 'local-track.mp3', '/score.mp3', '/score.json', '/api/session', 'pin=' + '0'.repeat(9), JSON.stringify({ pin: '1'.repeat(9) }), '/api/unlock', 'https://example.org/photo', 'getUserMedia(navigator.mediaDevices)']) {
     writeFileSync(extra, value)
     assert.throws(() => inspectDemo(outDir), /Private or remote/)
   }

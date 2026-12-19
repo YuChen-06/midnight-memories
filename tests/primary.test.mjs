@@ -174,3 +174,20 @@ test('maintenance recovery serves no assets even with a session', async () => {
   }
   assert.equal(calls.length, 0)
 })
+
+test('session time and the score require authorization and expire together', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const { get, env } = fixture()
+  const paths = ['/api/session', '/score.mp3', '/score.json']
+  for (const path of paths) assert.equal((await get(path)).status, 401)
+  const Cookie = (await get('/api/unlock', post)).headers.get('Set-Cookie').split(';')[0]
+  const auth = { headers: { Cookie } }
+  env.ASSETS.fetch = async request => request.url.endsWith('.json') ? Response.json({ title: 'Snow' }) :
+    new Response('synthetic', { headers: { 'Content-Type': 'audio/mpeg' } })
+  assert.deepEqual(await (await get(paths[0], auth)).json(), { remaining: 1800, title: 'Snow' })
+  t.mock.timers.tick(1200_000)
+  assert.equal((await (await get(paths[0], auth)).json()).remaining, 600)
+  assert.equal((await get(paths[1], { headers: { Cookie, Range: 'bytes=1-3' } })).status, 206)
+  t.mock.timers.tick(600_000)
+  for (const path of paths) assert.equal((await get(path, auth)).status, 401)
+})
