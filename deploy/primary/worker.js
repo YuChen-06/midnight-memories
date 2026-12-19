@@ -2,7 +2,8 @@ import { gate } from './gate.js'
 
 const cookieName = '__Host-midnight'
 const lifetime = 30 * 60
-const digits = /^[0-9]{9}$/
+const digits = /^[0-9]{6}$/
+const pinLength = 6
 const encoder = new TextEncoder()
 const encode = value => encoder.encode(value)
 
@@ -35,14 +36,26 @@ function keyFor(env) {
 
 async function unlock(request, env, origin) {
   if (!/^text\/plain(?:;\s*charset=utf-8)?$/i.test(request.headers.get('Content-Type'))) return status(415)
-  if (request.headers.get('Content-Length') !== '9' || request.headers.has('Content-Encoding')) return status(400)
-  const result = await env.PIN_LIMITER.limit({ key: 'primary-unlock' })
-  if (result.success !== true) return status(429, { 'Retry-After': '60' })
-  const entry = await request.text()
-  if (!digits.test(entry)) return status(400)
+  if (request.headers.get('Content-Length') !== String(pinLength) || request.headers.has('Content-Encoding')) return status(400)
   const key = await keyFor(env)
+  const address = request.headers.get('CF-Connecting-IP')
+  const limited = () => status(429, { 'Retry-After': '60' })
+  const allow = async bucket => (await env.PIN_LIMITER.limit({ key: bucket })).success === true
+  // Failed guesses cost two visitor units. Keep the independent shared ceiling
+  // before verification even if a client changes networks.
+  let visitor
+  if (address) {
+    const tag = await crypto.subtle.sign('HMAC', key, encode('visitor:' + address))
+    visitor = 'visitor:' + btoa(String.fromCharCode(...new Uint8Array(tag)))
+    if (!await allow(visitor)) return limited()
+  }
+  if (!await allow('primary-unlock')) return limited()
+  const entry = await request.text()
   const expected = await crypto.subtle.sign('HMAC', key, encode(env.PRIMARY_PIN))
-  if (!await crypto.subtle.verify('HMAC', key, expected, encode(entry))) return status(401)
+  if (!digits.test(entry) || !await crypto.subtle.verify('HMAC', key, expected, encode(entry))) {
+    if (visitor) await allow(visitor)
+    return status(digits.test(entry) ? 401 : 400)
+  }
   const payload = `${Math.floor(Date.now() / 1000) + lifetime}.${crypto.randomUUID()}`
   const signature = await crypto.subtle.sign('HMAC', key, encode(`${origin}:${env.PRIMARY_PIN}:${payload}`))
   return session(`${payload}.${btoa(String.fromCharCode(...new Uint8Array(signature)))}`, lifetime)

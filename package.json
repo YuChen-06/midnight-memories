@@ -24,6 +24,8 @@
     "personal:check": "npm run build:personal && node tools/personal-media.mjs check",
     "deploy:personal": "bash deploy/cloudflare.sh",
     "deploy:demo": "node deploy/demo.mjs",
+    "deploy:primary": "node deploy/primary-release.mjs",
+    "primary:dry-run": "node deploy/primary-release.mjs dry-run",
     "preview:worker": "npm run build:demo && wrangler preview --name demo",
     "preview": "vite preview"
   },

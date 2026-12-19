@@ -1,36 +1,19 @@
 # Christmas Tree Memory deployment
 
-## Public Demo
+## Synthetic sites
 
-The public release contains synthetic media only. Run the checks before publishing.
+Pages CI installs the locked dependencies, tests the code, checks the sample, builds Pages once and exercises the frozen subpath before uploading `dist/`. The mirror is public. The primary site gates only its own copy of the same synthetic content. The no-script reader is `read.html`, behind the same Worker check. Never upload Personal content.
 
-```sh
-npm ci
-npm run check
-npm test
-npm run test:browser
-npm run test:mobile
-npm run test:interaction
-npm run build:sample
-npm run build:pages
-npm run deploy:demo
-```
+### Primary runbook
 
-GitHub Actions checks the synthetic inventory and uploads `dist/` to the [Pages mirror](https://yuchen-06.github.io/midnight-memories/) on pushes to `main`. It never deploys Workers or Personal content. Set `PLAYWRIGHT_EXECUTABLE_PATH` to a local Chrome binary or install Playwright Chromium for browser tests.
+1. Use Node 24, `npm ci`, and Playwright Chromium (or an explicit valid `PLAYWRIGHT_EXECUTABLE_PATH`). Run `npm run test:release` on a clean release commit. Preserve the output inventories. Set `NGINX_BINARY` for the optional isolated Unix socket test.
+2. Run `npm run deploy:primary` to read the mapping, live 100% version, pending IDs, endpoint switches and binding types. Compare the account and recent versions. Inspect account rate-limit namespaces before first use. Abort on ambiguity. The existing workers.dev and preview switches can remain enabled on migration. The script deliberately does not sync triggers. Non-production origins are rejected before asset access, including preview URLs.
+3. Run `npm run deploy:primary -- dry-run` and match the primary inventory to the release report. This freezes the commit, lockfile, sources, configs and assets in .wrangler. No production values are needed. Demo commands only perform static checks. Never deploy the default config.
+4. On first migration only, run `npm run deploy:primary -- stage-maintenance` to save an inactive, asset-free 503 recovery version. Confirm the returned ID and unchanged production traffic. Then run `npm run deploy:primary -- upload`. The first upload asks twice for six ASCII digits in a local terminal and generates the session secret. A temporary private JSON file is removed on exit. Later protected uploads retain existing secrets. Check bindings and the candidate ID. Do not repeat an upload after ambiguous network failure. Recheck the saved versions first.
+5. Use `npm run deploy:primary -- deploy CANDIDATE MAINTENANCE` with both exact IDs. Verify 100% traffic and `npm run deploy:primary -- verify CANDIDATE`. Separately check a fresh browser, refresh, asset denial, authorized audio 206, logout and the independent Pages subpath. Avoid logging credentials, traces or cookies.
+6. If protection fails, run `npm run deploy:primary -- rollback MAINTENANCE` and verify the 503 response. Never return traffic to the old static version. Keep a tested maintenance version within the latest 100 versions. Rollback does not restore triggers or external resources.
 
-The [primary experience](https://christmas.ychub.xyz/) uses the existing production Custom Domain on `christmas-tree-memory-demo`. `wrangler.jsonc` selects the frozen `./dist-demo` directory and deliberately leaves domain management outside Git. Check the live mapping every time. Do not use a direct deploy or change DNS, routes or bindings.
-
-`npm run deploy:demo` rebuilds the demo and runs both Wrangler dry runs without publishing. The inventory pins the approved synthetic media digest, rejects links and checks for private references. Review every changed file, including the source manifest and any proposed change to the media digest.
-
-The repository keeps the public Worker publish path disabled until the server-authorized primary flow is configured. `npm run deploy:demo` and `npm run deploy:demo -- --check-built` build or inspect the synthetic Demo and run Wrangler dry-runs. `npm run deploy:demo -- --status` reports the verified mapping and stable version without publishing. The primary candidate uses `wrangler.primary.jsonc`, `deploy/primary/worker.js`, Worker secrets and a rate-limit binding. Until those bindings are present and verified, keep the existing production Worker unchanged. Never publish a client-only PIN.
-
-Verify both origins separately in Chrome, including the invitation and player, a warm reload, a cache bypass and a new session. On a regression confirm the mapping and current version again, then run `node_modules/.bin/wrangler versions deploy -c wrangler.jsonc "$STABLE_VERSION@100%"` using the recorded ID. Verify the restored entry and all its dependencies. Rollback does not restore external resources.
-
-The no-WebGL path is a real reading mode with an inline tree visual and the same DOM album, photo and invitation controls. It does not download the large WebGL scene poster. Hand-control prewarm is intent-driven and uses the same-origin versioned `hand-v1/` files. It never opens a camera session. The camera request remains gated by the explicit enable button.
-
-HTML revalidates on the Worker. Known fingerprinted assets and the six verified `hand-v1/` files receive immutable caching. Pages sets its own headers. A tab can still request an older chunk during propagation or rollback. Keep the bounded reload in `src/main.ts`, avoid split deployments and verify a missing chunk returns 404. A single location cannot prove global propagation.
-
-The interaction suite uses Chrome fake video, FFmpeg and Apple’s CDN. Run `HAND_URL=https://christmas.ychub.xyz/ node --test tests/hand-ui.mjs` and repeat with the full Pages URL. Check for an idle first visit and same-origin downloads after consent. On a configured primary Worker verify `camera=(self)`, blocked microphone access and the hand Worker’s own CSP. Never broaden camera access for embeds. Keep the Personal and sample camera policy disabled.
+The session lasts 30 minutes. All responses use private, no-store. The limiter charges one common unit per admitted attempt in each Cloudflare location, with a ceiling of eight per minute. A separate HMAC-derived network key costs one unit on entry and a second on failure. Shared networks can share a budget. Counts are approximate and not global. No address is logged.
 
 ## Personal Cloudflare release
 

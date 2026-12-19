@@ -10,6 +10,7 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { build } from 'vite'
+import { measure, recordCamera } from './camera-stages.mjs'
 import { inspectDemo } from '../deploy/demo.mjs'
 
 test('local HTTPS primary Worker gates the synthetic app, direct assets, refresh and logout', { timeout: 90000 }, async context => {
@@ -35,7 +36,7 @@ test('local HTTPS primary Worker gates the synthetic app, direct assets, refresh
   }
   execFileSync(bin, ['deploy', '--dry-run', '-c', config], { ...options, timeout: 30000 })
 
-  const pin = '0' + String(randomInt(100_000_000)).padStart(8, '0')
+  const pin = '0' + String(randomInt(100_000)).padStart(5, '0')
   const secret = randomBytes(32).toString('hex')
   await writeFile(join(cwd, '.dev.vars'), `PRIMARY_PIN="${pin}"\nSESSION_SECRET="${secret}"\n`, { mode: 0o600 })
   const socket = createServer().listen(0, '127.0.0.1')
@@ -51,7 +52,7 @@ test('local HTTPS primary Worker gates the synthetic app, direct assets, refresh
     worker.kill()
     await stopped
   })
-  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH || '/usr/bin/google-chrome-stable',
+  const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH,
     args: ['--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream'] })
   context.after(() => browser.close())
   const page = await browser.newPage({ ignoreHTTPSErrors: true, reducedMotion: 'reduce', viewport: { width: 320, height: 640 } })
@@ -77,6 +78,7 @@ test('local HTTPS primary Worker gates the synthetic app, direct assets, refresh
       }
     }
   })
+  await page.addInitScript(measure)
   const requests = []
   page.on('request', request => requests.push(new URL(request.url()).pathname))
   const handResponses = []
@@ -98,8 +100,8 @@ test('local HTTPS primary Worker gates the synthetic app, direct assets, refresh
   const input = page.locator('#code')
   await input.waitFor()
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && !document.querySelector('canvas')))
-  assert.equal(await page.locator('#digits span').count(), 9)
-  const paths = ['/demo/snowfall.mp3', '/hand-v1/hand_landmarker.task', '/index.html',
+  assert.equal(await page.locator('#digits span').count(), 6)
+  const paths = ['/demo/snowfall.mp3', '/hand-v1/hand_landmarker.task', '/read.html', '/index.html',
     '/' + [...files.keys()].find(path => /^assets\/index-.*\.js$/.test(path))]
   const request = page.context().request
   for (const path of paths) {
@@ -110,7 +112,7 @@ test('local HTTPS primary Worker gates the synthetic app, direct assets, refresh
   await page.getByRole('button', { name: '0', exact: true }).click()
   await page.keyboard.press('Backspace')
   assert.equal(await page.locator('.filled').count(), 0)
-  await page.keyboard.type('1'.repeat(9))
+  await page.keyboard.type('1'.repeat(6))
   await page.getByRole('button', { name: '进入' }).click()
   await page.locator('output[data-error]').waitFor()
   assert.equal(await page.locator('.filled').count(), 0)
@@ -122,7 +124,7 @@ test('local HTTPS primary Worker gates the synthetic app, direct assets, refresh
     clipboardData.setData('text/plain', value)
     document.dispatchEvent(new ClipboardEvent('paste', { clipboardData }))
   }, pin)
-  assert.equal(await page.locator('.filled').count(), 9)
+  assert.equal(await page.locator('.filled').count(), 6)
   await page.keyboard.press('Enter')
   await page.waitForSelector('main:not([inert]) #music')
   assert.equal(requests.filter(path => path === '/api/unlock').length, 2)
@@ -136,10 +138,12 @@ test('local HTTPS primary Worker gates the synthetic app, direct assets, refresh
   assert.equal(await page.evaluate(() => window.camera.calls), 0)
   await page.locator('#hand').click()
   assert.equal(await page.evaluate(() => window.camera.calls), 0)
+  const started = page.waitForEvent('worker')
   await page.locator('#enable-hand').click()
   await page.waitForFunction(() => document.querySelector('#hand-preview video')?.videoWidth)
   await page.waitForFunction(() => window.camera.frames > 0 || document.querySelector('#hand').dataset.state === 'error',
     undefined, { timeout: 40000 })
+  await recordCamera(context, page, await started, 'primary-cold')
   assert.ok(handResponses.length > 0)
   assert.deepEqual(handResponses.filter(([local, status]) => !local || status !== 200), [],
     'Worker runtime, WASM and model must load with same-origin authorization')
@@ -147,6 +151,16 @@ test('local HTTPS primary Worker gates the synthetic app, direct assets, refresh
     'Authorized fake camera must run the same-origin hand Worker through the gate')
   await page.locator('#hand').click()
   await page.waitForFunction(() => window.camera.tracks.length === 1 && window.camera.tracks[0].readyState === 'ended')
+  await page.reload()
+  await page.locator('main:not([inert]) #hand').click()
+  await page.evaluate(() => new Promise(resolve => requestIdleCallback(() => resolve(), { timeout: 1000 })))
+  assert.ok(!requests.slice(requests.lastIndexOf('/')).some(path => path.includes('hand-v1')))
+  assert.equal(await page.evaluate(() => window.camera.calls), 0)
+  const second = page.waitForEvent('worker')
+  await page.click('#enable-hand')
+  await recordCamera(context, page, await second, 'primary-intent')
+  await page.click('#hand')
+  await page.waitForFunction(() => window.camera.tracks[0]?.readyState === 'ended')
   await page.reload()
   await page.locator('main:not([inert]) #help').click()
   assert.equal(await page.evaluate(() => window.camera.calls), 0)
@@ -156,7 +170,7 @@ test('local HTTPS primary Worker gates the synthetic app, direct assets, refresh
   const attempts = await page.evaluate(async () => {
     const statuses = []
     for (let index = 0; index < 9; index++) {
-      const response = await fetch('/api/unlock', { method: 'POST', body: '1'.repeat(9) })
+      const response = await fetch('/api/unlock', { method: 'POST', body: '1'.repeat(6) })
       statuses.push(response.status)
       if (response.status === 429) break
     }

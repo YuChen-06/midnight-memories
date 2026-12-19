@@ -124,3 +124,10 @@ Commit `c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3`
 
 - [src/ts-default/Animations/Ribbons/Ribbons.tsx](https://github.com/DavidHDev/react-bits/blob/c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3/src/ts-default/Animations/Ribbons/Ribbons.tsx#L421-L448) varies strip width along a pointer trail. Apply the width profile to our custom flat ribbon along its tree spiral. Skip the cursor tracking and separate WebGL renderer.
 - [src/ts-default/Components/SpotlightCard/SpotlightCard.tsx](https://github.com/DavidHDev/react-bits/blob/c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3/src/ts-default/Components/SpotlightCard/SpotlightCard.tsx#L144-L197) centers a radial highlight on a focused child or follows the pointer. Give dialog controls equivalent keyboard and pointer feedback while preserving a visible focus outline.
+
+### Primary operations and browser checks
+
+Documentation only. No external artwork or component source added for M8.1.
+
+- [Cloudflare secrets](https://developers.cloudflare.com/workers/configuration/secrets/), [versions](https://developers.cloudflare.com/workers/wrangler/commands/versions/), [rollback limits](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/), [rate-limit keys](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) and [Worker-first routing](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/).
+- [Playwright browser installation](https://playwright.dev/docs/browsers). Local release checks use the versions in the lockfile.

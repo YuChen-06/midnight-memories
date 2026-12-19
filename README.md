@@ -4,7 +4,7 @@
 
 Follow the gold ribbon around a 3D Christmas tree to discover 50 illustrated memories in five albums.
 
-Both the main experience and the GitHub Pages mirror use synthetic media and fictional stories.
+If the main site asks for six digits, enter your access code. The GitHub Pages mirror opens directly. Both show the same synthetic illustrations and fictional stories.
 
 ![A star above a tree of blue lights, hanging prints and a sealed envelope by the lake](docs/screenshots/tree.webp)
 
@@ -18,8 +18,8 @@ Both the main experience and the GitHub Pages mirror use synthetic media and fic
 - Open a print, browse with **←** and **→**, and press **Esc** to close. Select the envelope to read the letter.
 - Use **Tab** and **Enter** to reach the album index for keyboard access or when WebGL is unavailable. The public demo attempts a quiet music start and keeps the player available when the browser requires a gesture.
 - For optional hand control, choose the hand icon and **Enable Hand Control**. An open palm gently stirs the nearby starlight. Hand input does not select photos or operate controls, and camera images stay on your device.
-- When WebGL is unavailable, a complete tree-shaped reading view keeps the photos, albums and invitation readable instead of leaving a blank scene.
-- Hand assets may warm after an explicit hand-control intent. This never requests the camera. `getUserMedia` still runs only after **Enable Hand Control**.
+- When WebGL is unavailable, select a print or the envelope on the illustrated tree, or use the full index. If the app fails to load, choose **直接阅读** for a lightweight reader.
+- The public mirror may prepare hand assets when you focus the hand button or open its explanation. This never requests the camera. `getUserMedia` still runs only after **Enable Hand Control**.
 
 ## Credits
 

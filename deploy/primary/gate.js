@@ -25,7 +25,7 @@ small { font: 12px ui-monospace, monospace; color: #f5d29a; letter-spacing: .15e
 h1 { font: 400 clamp(29px, 8vw, 37px)/1.2 Georgia, serif; margin: 12px 0 20px }
 label { color: #dae5f4; letter-spacing: .06em }
 #digits {
-  position: relative; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr));
+  position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 5px; margin: 14px 0 6px; border-radius: 5px
 }
 input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; font-size: 16px }
@@ -56,9 +56,9 @@ button:focus-visible, #digits:focus-within { outline: 2px solid #f5d29a; outline
 <small>✦ &nbsp; MIDNIGHT / 00:00</small>
 <h1>Midnight Memories</h1>
 <form method="post" autocomplete="off">
-<label for="code">请输入九位数字，开启冬夜</label>
+<label for="code">请输入六位数字，开启冬夜</label>
 <div id="digits"><input id="code" type="password" inputmode="numeric" autocomplete="off" aria-describedby="message">
-${'<span aria-hidden="true"></span>'.repeat(9)}</div>
+${'<span aria-hidden="true"></span>'.repeat(6)}</div>
 <output id="message" aria-live="polite" aria-atomic="true">等待输入…</output>
 <fieldset aria-label="数字键盘">
 ${Array.from({ length: 9 }, (_, index) => `<button type="button">${index + 1}</button>`).join('')}
@@ -81,14 +81,14 @@ function display(value, error) {
   input.value = value
   cells.forEach((cell, index) => cell.classList.toggle('filled', index < value.length))
   message.toggleAttribute('data-error', !!error)
-  message.textContent = error || (value.length ? '已输入 ' + value.length + ' / 9 位' : '等待输入…')
+  message.textContent = error || (value.length ? '已输入 ' + value.length + ' / 6 位' : '等待输入…')
 }
 
 function edit(key) {
   if (input.disabled) return
   if (key === 'Backspace') display(input.value.slice(0, -1))
   else if (key === 'Escape') display('')
-  else if (input.value.length < 9) display(input.value + key)
+  else if (input.value.length < 6) display(input.value + key)
 }
 
 keypad.addEventListener('click', event => {
@@ -110,20 +110,20 @@ document.addEventListener('paste', event => {
   event.preventDefault()
   if (input.disabled) return
   const pasted = event.clipboardData.getData('text/plain').trim()
-  if (/^[0-9]{9}$/.test(pasted)) display(pasted)
-  else display('', '请粘贴九位数字。')
+  if (/^[0-9]{6}$/.test(pasted)) display(pasted)
+  else display('', '请粘贴六位数字。')
 })
 input.addEventListener('input', () => {
-  if (/^[0-9]{0,9}$/.test(input.value)) display(input.value)
-  else display('', '请输入九位数字。')
+  if (/^[0-9]{0,6}$/.test(input.value)) display(input.value)
+  else display('', '请输入六位数字。')
 })
 
 form.addEventListener('submit', async event => {
   event.preventDefault()
   if (input.disabled) return
   const entry = input.value
-  if (!/^[0-9]{9}$/.test(entry)) {
-    message.textContent = '请先填满九位数字。'
+  if (!/^[0-9]{6}$/.test(entry)) {
+    message.textContent = '请先填满六位数字。'
     return
   }
   input.disabled = keypad.disabled = true

@@ -5,10 +5,10 @@ import { test } from 'node:test'
 import primary from '../deploy/primary/worker.js'
 
 const origin = 'https://christmas.ychub.xyz'
-const code = '0' + String(randomInt(100_000_000)).padStart(8, '0')
+const code = '0' + String(randomInt(100_000)).padStart(5, '0')
 const wrong = '1' + code.slice(1)
 const config = JSON.parse(readFileSync('wrangler.primary.jsonc'))
-const post = { method: 'POST', body: code, headers: { Origin: origin, 'Content-Length': '9' } }
+const post = { method: 'POST', body: code, headers: { Origin: origin, 'Content-Length': '6' } }
 
 function fixture() {
   const calls = []
@@ -87,7 +87,7 @@ test('invalid secrets, missing bindings or limiter failure never release assets 
   assert.ok(!limited.headers.has('Set-Cookie'))
 })
 
-test('only exact same-origin POST and nine ASCII digits can issue sessions', async () => {
+test('only exact same-origin POST and six ASCII digits can issue sessions', async () => {
   const { get } = fixture()
   for (const path of ['/api/logout', '/api/unlock']) {
     assert.equal((await get(path)).status, 405)
@@ -143,4 +143,34 @@ test('authorized audio supports single ranges including suffixes and unsatisfiab
     assert.equal(response.headers.get('Content-Range'), 'bytes ' + expected + '/10')
     assert.equal(await response.text(), content)
   }
+})
+
+test('visitor failures leave room for a neighbour while the location still has a ceiling', async () => {
+  const { env, get } = fixture()
+  const counts = new Map()
+  env.PIN_LIMITER.limit = async ({ key }) => {
+    assert.ok(!key.includes('192.0.2.'))
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+    return { success: counts.get(key) <= config.ratelimits[0].simple.limit }
+  }
+  const attempt = async (client, body) => (await get('/api/unlock', {
+    ...post, body, headers: { ...post.headers, 'CF-Connecting-IP': '192.0.2.' + client },
+  })).status
+  for (let n = 0; n < 4; n++) assert.equal(await attempt(1, wrong), 401)
+  assert.equal(await attempt(1, wrong), 429)
+  for (const client of [2, 3, 2, 3]) assert.equal(await attempt(client, code), 204)
+  assert.equal(await attempt(4, code), 429)
+})
+
+test('maintenance recovery serves no assets even with a session', async () => {
+  const maintenance = (await import('../deploy/primary/maintenance.js')).default
+  const { env, calls, get } = fixture()
+  const Cookie = (await get('/api/unlock', post)).headers.get('Set-Cookie').split(';')[0]
+  for (const path of ['/', '/read.html', '/demo/snowfall.mp3', '/api/unlock']) {
+    const response = await maintenance.fetch(new Request(origin + path, { headers: { Cookie } }), env)
+    assert.equal(response.status, 503)
+    assert.match(response.headers.get('cache-control'), /no-store/)
+    assert.match(await response.text(), /维护/)
+  }
+  assert.equal(calls.length, 0)
 })
