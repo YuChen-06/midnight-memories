@@ -5,7 +5,7 @@ const assets = [
   'hand_landmarker.task',
 ]
 
-export function createHandWarmup(signal: AbortSignal, mode = import.meta.env?.MODE) {
+export function createHandWarmup(signal: AbortSignal, mode = import.meta.env?.MODE === 'primary' ? 'primary' : 'public') {
   let task: Promise<boolean> | undefined
   let controller: AbortController | undefined
   let cancelIdle: (() => void) | undefined
