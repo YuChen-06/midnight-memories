@@ -39,7 +39,7 @@ export interface Manifest {
   memories: Memory[]
 }
 
-function validMedia(source: string) {
+export function validMedia(source: string) {
   if (typeof source !== 'string' || !source.trim() || source !== source.trim() || source.startsWith('//') || source.includes('\\')) return false
   try {
     const url = new URL(source, 'https://local.invalid')

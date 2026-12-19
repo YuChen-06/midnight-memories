@@ -28,7 +28,7 @@ body { height: 100dvh; overflow: hidden }
 canvas { display: block; width: 100vw; height: 100dvh; cursor: grab }
 canvas:active { cursor: grabbing }
 .arriving { background: #040b19 }
-.arriving :is(canvas, .brand img, h1, .brand p, .tools, footer) { opacity: 0 }
+.arriving :is(canvas, .brand img, h1, .tools, footer) { opacity: 0 }
 .arriving #music { visibility: hidden }
 #invitation, #music-toggle { color: var(--gold) }
 @keyframes waiting { from { visibility: hidden } to { visibility: visible } }
@@ -51,7 +51,7 @@ button {
 }
 button:focus-visible, .guide-copy:focus-visible, #viewer-copy:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px }
 button:hover, button[aria-pressed="true"] { background: #ecc67b21; color: var(--gold) }
-.circle, #index, #collection, #tip {
+.circle, #index, #collection {
   border: 1px solid var(--line);
   background: var(--glass);
   backdrop-filter: blur(18px);
@@ -70,14 +70,13 @@ header {
 .brand, .tools, .hints, #collection, .paging { display: flex; align-items: center }
 .brand { gap: 13px; text-shadow: 0 2px 16px #0008 }
 .brand img { filter: drop-shadow(0 0 8px #ffb64161) }
-h1 { font: 600 clamp(28px, 2.4vw, 43px)/1 var(--serif); letter-spacing: -.035em }
-.brand p, time {
+h1 { font: 600 clamp(27px, 2.35vw, 41px)/1.05 var(--serif); letter-spacing: -.015em }
+time {
   font-size: 10px;
   letter-spacing: .29em;
   text-transform: uppercase;
   color: var(--gold);
 }
-.brand p { margin: 9px 0 0 2px }
 .tools, #index, #collection { gap: 12px; pointer-events: auto }
 .tools {
   gap: 0;
@@ -125,7 +124,26 @@ h1 { font: 600 clamp(28px, 2.4vw, 43px)/1 var(--serif); letter-spacing: -.035em 
 }
 #motion svg { stroke-width: 2.4 }
 #help svg { stroke-width: 2 }
-#tip { position: fixed; left: 0; top: 0 }
+#tip {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 5;
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 9px;
+}
+#enter-tree {
+  position: fixed;
+  z-index: 3;
+  top: var(--top);
+  right: var(--right);
+  min-height: 44px;
+  padding: 0 14px;
+  color: #fff4d9;
+  font-size: 13px;
+}
+
 footer {
   bottom: var(--bottom);
   inset-inline: var(--left) var(--right);
@@ -210,7 +228,7 @@ dialog {
   max-height: var(--dialog-height);
 }
 dialog::backdrop { background: #010612a6 }
-#viewer::backdrop { background: #020919c9; backdrop-filter: blur(5px) }
+#viewer::backdrop { background: #02091999 }
 dialog .close { position: absolute; top: 18px; right: 18px; z-index: 1 }
 h2 { margin: 14px 0 20px; font: 600 clamp(34px, 3.2vw, 58px)/1.04 var(--serif) }
 dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
@@ -268,7 +286,10 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
 #viewer-copy { max-height: 55dvh }
 #note { white-space: pre-wrap; color: #e3e8ef; line-height: 1.85 }
 #viewer-copy :empty { display: none }
-#viewer article { text-shadow: 0 2px 12px #010610 }
+#viewer article {
+  text-shadow: 0 1px 4px #010610, 0 2px 12px #010610;
+  background: radial-gradient(ellipse farthest-side at 42% 52%, #03091366, transparent);
+}
 #viewer h2 { text-wrap: balance; font-size: clamp(34px, 4.1vw, 60px) }
 .print {
   position: relative;
@@ -340,7 +361,7 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
 .fallback-copy > p:not(.fallback-kicker):not(.fallback-hint) { color: #c3cedc; line-height: 1.75; max-width: 35em }
 .fallback-hint { margin: 22px 0 9px; color: var(--gold); font-size: 13px }
 #fallback #index { position: static; width: 100%; max-height: none; margin: 0; min-width: 0; background: #04102070 }
-.reading-mode > :is(header, footer, #jump, #tip) { visibility: hidden }
+.reading-mode > :is(header, footer, #jump) { visibility: hidden }
 .reading-mode #fallback {
   z-index: 2;
   top: calc(50% - 36px);
@@ -376,7 +397,6 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
   }
   h1 { font-size: clamp(19px, 5.25vw, 25px); text-wrap: balance }
   .brand { gap: 6px }
-  .brand p { font-size: 8px; letter-spacing: .18em; margin-top: 5px }
   .brand img { width: 28px; height: auto }
   .tools { flex: none; padding: 1px }
   .hints { display: none }
@@ -397,10 +417,9 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
   footer { grid-template-columns: 0 minmax(0, 1fr) 0 }
   #collection { margin-bottom: 64px; width: 100% }
   #group-title { flex: 1 }
-  .brand p { display: none }
 }
 @media (max-width: 375px) {
-  .brand p, .brand img { display: none }
+  .brand img { display: none }
 }
 @media (max-height: 540px) {
   :root { --top: calc(var(--safe-top) + 10px); --bottom: calc(var(--safe-bottom) + 10px) }

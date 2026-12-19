@@ -1,3 +1,4 @@
+import { author } from '../content/author'
 import {
   DirectionalLight, HemisphereLight, InstancedMesh, MathUtils, Mesh, PerspectiveCamera, Plane, Points,
   Raycaster, Scene, Sprite, SRGBColorSpace, TextureLoader, Vector2, Vector3, WebGLRenderer,
@@ -30,7 +31,7 @@ interface Events {
   group: (group: MemoryGroup) => void
   memory: (memory: Memory) => void
   letter?: () => void
-  hover: (title?: string, event?: Point) => void
+  hover: (title?: string, x?: number, y?: number) => void
   lost: () => void
   firstFrame: () => void
   failed: () => void
@@ -113,7 +114,16 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
   composer.addPass(new RenderPass(scene, camera))
   const bloom = new UnrealBloomPass(new Vector2(1, 1), .08, .08, 1.06)
   composer.addPass(bloom)
-  composer.addPass(new OutputPass())
+  // RenderPass and bloom use the same buffer. Output goes straight to the screen.
+  const output = new OutputPass()
+  output.needsSwap = false
+  composer.addPass(output)
+  const target = composer.readBuffer
+  target.resolveDepthBuffer = false
+  // Some drivers silently round 2x up to 4x. Require exact support for both attachments.
+  const msaa2 = 'getInternalformatParameter' in context &&
+    [context.RGBA16F, context.DEPTH_COMPONENT24].every(format =>
+      context.getInternalformatParameter(context.RENDERBUFFER, format, context.SAMPLES)?.includes(2))
 
   const options = { signal: listeners.signal }
   const ray = new Raycaster()
@@ -242,8 +252,12 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
       if (collection.group) collection.hover(object, !reduced)
       syncPointerStrength()
     }
-    events.hover(object && object === letter?.hit ? '打开邀请信' :
-      object?.userData.group?.title ?? object?.userData.memory?.title, event)
+    if (!object || !event) return events.hover()
+    object.getWorldPosition(projected).project(camera)
+    const x = (1 + projected.x) * canvas.clientWidth / 2
+    const y = (1 - projected.y) * canvas.clientHeight / 2
+    events.hover(object === letter?.hit ? author.copy.letterHint :
+      object.userData.group?.title ?? object.userData.memory?.title, x, Math.min(y - 30, event.clientY - 18))
   }
 
   function idle() {
@@ -369,6 +383,12 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
     renderer.setSize(width, height, false)
     composer.setPixelRatio(ratio)
     composer.setSize(width, height)
+    // Bound extra multisample storage to about 36 MB and drop it on the first downshift.
+    const samples = msaa2 && !loadLevel && target.width * target.height <= 1_500_000 ? 2 : 0
+    if (target.samples !== samples) {
+      target.dispose()
+      target.samples = samples
+    }
     tree.material.uniforms.scale.value = snow.material.uniforms.scale.value = ratio * Math.min(height, width * 1.32) / 860
     fitCollection()
   }

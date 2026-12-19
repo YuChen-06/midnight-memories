@@ -1,10 +1,109 @@
 import {
-  BoxGeometry, CanvasTexture, CatmullRomCurve3, CylinderGeometry, Group, MathUtils,
+  BoxGeometry, CanvasTexture, CatmullRomCurve3, Group, LatheGeometry, MathUtils,
   Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Shape, ShapeGeometry,
-  SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3, type PerspectiveCamera,
+  SRGBColorSpace, TorusGeometry, TubeGeometry, Vector2, Vector3, type PerspectiveCamera,
 } from 'three'
-import { seeded } from '../../config/scene.ts'
 import { attachToRibbon } from '../ribbon/attachment.ts'
+
+// The knot in the opening dialog sits 44% of the way down the paper.
+const tieHeight = .44
+
+function envelopePaper() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 336
+  const ink = canvas.getContext('2d')!
+  const sides = ink.createLinearGradient(0, 0, 512, 80)
+  sides.addColorStop(0, '#fff2d6')
+  sides.addColorStop(.5, '#c99f6d')
+  sides.addColorStop(1, '#f3d6a6')
+  ink.fillStyle = sides
+  ink.fillRect(0, 0, 512, 336)
+
+  const pocket = ink.createLinearGradient(100, 135, 250, 336)
+  pocket.addColorStop(0, '#fff8df')
+  pocket.addColorStop(1, '#edd0a0')
+  ink.fillStyle = pocket
+  ink.shadowColor = '#6a411e99'
+  ink.shadowBlur = 6
+  ink.shadowOffsetY = -2
+  ink.fill(new Path2D('M0 336L256 135 512 336Z'))
+
+  const flap = ink.createLinearGradient(180, 0, 245, 204)
+  flap.addColorStop(0, '#fffae8')
+  flap.addColorStop(1, '#f2d9ae')
+  ink.fillStyle = flap
+  ink.shadowColor = '#643611ab'
+  ink.shadowOffsetY = 6
+  ink.fill(new Path2D('M0 0H512V6L266 202Q256 209 246 202L0 6Z'))
+  ink.shadowColor = 'transparent'
+  ink.fillStyle = '#ac8159'
+  ink.fillRect(0, 330, 512, 6)
+  ink.fillStyle = '#fff5d8'
+  ink.fillRect(0, 327, 512, 3)
+
+  // Bake the satin and contact shadows once so the thin bands share the paper's mipmaps.
+  ink.translate(256, 336 * tieHeight)
+  const satin = ink.createLinearGradient(-5, 0, 5, 0)
+  satin.addColorStop(0, '#825121')
+  satin.addColorStop(.42, '#ffe297')
+  satin.addColorStop(1, '#a16a2d')
+  ink.fillStyle = satin
+  ink.shadowColor = '#58281391'
+  ink.shadowBlur = 4
+  ink.shadowOffsetY = 3
+  ink.fillRect(-5, -150, 10, 340)
+  ink.save()
+  ink.rotate(Math.PI / 2)
+  ink.fillRect(-5, -256, 10, 512)
+  ink.restore()
+  ink.lineWidth = 8
+  ink.strokeStyle = '#c18e46'
+  for (let side = 0; side < 2; side++) {
+    ink.stroke(new Path2D('M0 0C28 -44 78 -49 63 -18Q59 -10 0 0Q28 42 54 45'))
+    ink.scale(-1, 1)
+  }
+  ink.shadowBlur = 9
+  ink.shadowOffsetY = 7
+  ink.fillStyle = '#612a20'
+  ink.beginPath()
+  ink.arc(0, 0, 46, 0, Math.PI * 2)
+  ink.fill()
+
+  const map = new CanvasTexture(canvas)
+  map.colorSpace = SRGBColorSpace
+  return map
+}
+
+function waxSeal() {
+  // A recessed stamp inside a slightly uneven bead of poured wax.
+  const profile = [
+    new Vector2(.093, .001), new Vector2(.098, .013), new Vector2(.09, .028),
+    new Vector2(.079, .031), new Vector2(.069, .019), new Vector2(.062, .018), new Vector2(0, .018),
+  ]
+  const geometry = new LatheGeometry(profile, 36)
+  const { position } = geometry.attributes
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i)
+    const z = position.getZ(i)
+    const angle = Math.atan2(x, z)
+    const scale = 1 + .042 * Math.sin(5 * angle) + .026 * Math.sin(8 * angle)
+    position.setXYZ(i, x * scale, position.getY(i), z * scale)
+  }
+  geometry.rotateX(Math.PI / 2)
+  const wax = new Mesh(geometry, new MeshStandardMaterial({ color: 0x9d2f3c, roughness: .68 }))
+  const star = new Shape()
+  star.moveTo(0, .057)
+  for (let index = 1; index < 8; index++) {
+    const angle = index * Math.PI / 4
+    const radius = index % 2 ? .019 : .057
+    star.lineTo(Math.sin(angle) * radius, Math.cos(angle) * radius)
+  }
+  const stamp = new Mesh(new ShapeGeometry(star), new MeshBasicMaterial({ color: 0xf6d38f }))
+  stamp.position.z = .019
+  wax.add(stamp)
+  return wax
+}
 
 export function createLetterOrnament(path: CatmullRomCurve3) {
   const root = new Group()
@@ -19,71 +118,20 @@ export function createLetterOrnament(path: CatmullRomCurve3) {
   pendant.position.copy(anchor)
   const loop = new Mesh(new TorusGeometry(.047, .012, 6, 20), gold)
   loop.position.y = -.04
-  const clasp = new Mesh(new BoxGeometry(.115, .106, .065), gold)
-  clasp.position.set(0, -.12, .018)
+  const clasp = new Mesh(new BoxGeometry(.082, .089, .052), gold)
+  clasp.position.set(0, -.112, .016)
   pendant.add(loop, clasp)
   root.add(thread, pendant)
 
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 336
-  const ink = canvas.getContext('2d')!
-  const paper = ink.createLinearGradient(0, 0, 140, 336)
-  paper.addColorStop(0, '#d8b47e')
-  paper.addColorStop(.45, '#ffefcc')
-  paper.addColorStop(1, '#d5ad78')
-  ink.fillStyle = paper
-  ink.fillRect(0, 0, 512, 336)
-  ink.strokeStyle = '#b4894b'
-  ink.lineWidth = 5
-  ink.shadowColor = '#70441c88'
-  ink.shadowBlur = 14
-  const pocket = new Path2D('M0 336L256 135 512 336Z')
-  ink.fillStyle = '#f9e5bd'
-  ink.fill(pocket)
-  ink.stroke(pocket)
-  const flap = new Path2D('M0 0H512L271 191Q256 204 241 191Z')
-  ink.shadowOffsetY = 12
-  ink.fillStyle = '#fff6df'
-  ink.fill(flap)
-  ink.stroke(flap)
-  ink.shadowColor = 'transparent'
-  ink.strokeRect(9, 9, 494, 318)
-  ink.lineWidth = 2
-  ink.stroke(new Path2D('M16 0L256 177 496 0'))
-  const random = seeded(2512)
-  ink.fillStyle = '#73411916'
-  for (let index = 0; index < 9000; index++) ink.fillRect(random() * 512, random() * 336, 2, 1)
-  ink.fillStyle = '#6b361e80'
-  ink.shadowColor = '#672f20aa'
-  ink.shadowBlur = 12
-  ink.fillRect(228, 0, 56, 18)
-  ink.beginPath()
-  ink.arc(256, 190, 68, 0, Math.PI * 2)
-  ink.fill()
-  const map = new CanvasTexture(canvas)
-  map.colorSpace = SRGBColorSpace
+  const map = envelopePaper()
   const hit = new Mesh(new PlaneGeometry(1.04, .68), new MeshBasicMaterial({ map }))
   hit.userData.anchor = root.position
   hit.position.y = -.44
-  const layers = new Mesh(new BoxGeometry(1.04, .68, .04), new MeshBasicMaterial({ color: 0xc39960 }))
-  layers.position.z = -.021
-  const wax = new Mesh(new CylinderGeometry(.138, .145, .045, 32), new MeshStandardMaterial({
-    color: 0xab2437, roughness: .48,
-  }))
-  wax.rotation.x = Math.PI / 2
-  wax.position.set(0, -.044, .023)
-  const rim = new Mesh(new TorusGeometry(.105, .008, 6, 32), gold)
-  rim.position.set(0, -.044, .048)
-  const star = new Shape()
-  star.moveTo(0, .085)
-  for (let index = 1; index < 8; index++) {
-    const angle = index * Math.PI / 4
-    const radius = index % 2 ? .029 : .085
-    star.lineTo(Math.sin(angle) * radius, Math.cos(angle) * radius)
-  }
-  rim.add(new Mesh(new ShapeGeometry(star), new MeshBasicMaterial({ color: 0xffe6a6 })))
-  hit.add(layers, wax, rim)
+  const layers = new Mesh(new BoxGeometry(1.04, .68, .026), new MeshBasicMaterial({ color: 0xc5a37a }))
+  layers.position.z = -.015
+  const wax = waxSeal()
+  wax.position.y = .68 * (.5 - tieHeight)
+  hit.add(layers, wax)
   pendant.scale.setScalar(.75)
   pendant.add(hit)
 

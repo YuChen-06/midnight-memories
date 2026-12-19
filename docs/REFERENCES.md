@@ -138,3 +138,9 @@ Design references only. The local CSS and GSAP transitions use no imported desig
 
 - [Apple Materials](https://developer.apple.com/design/human-interface-guidelines/materials) and [Meet Liquid Glass](https://developer.apple.com/videos/play/wwdc2025/219/) informed the separation of controls from printed content. The web implementation uses a masked highlight and [backdrop-filter](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/backdrop-filter) with an opaque fallback.
 - [WAI-ARIA modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) informed keyboard dismissal and returning focus to the help button.
+
+### M8.2 visual review
+
+- [Kube’s displacement experiments](https://kube.io/blog/liquid-glass-css-svg/) and [Nordify](https://github.com/nordify/css-liquid-glass) informed the line test. The rounded edge map is generated locally. Engines without the tested backdrop path keep CSS highlights.
+- [Three.js SMAAPass](https://threejs.org/docs/pages/SMAAPass.html) informed the r187 comparison. The selected path uses conditional 2× MSAA.
+- [The Met collection](https://www.metmuseum.org/art/collection/search/747571) and [Paper001](https://ambientcg.com/view?id=Paper001) were visual references. Paper folds, ties and the seal are drawn locally. No third-party texture, component or illustration was incorporated.

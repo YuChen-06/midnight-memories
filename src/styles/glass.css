@@ -1,27 +1,40 @@
 /* One optical layer per surface. The edge is decorative and never samples text. */
 :is(.tools, .music-player, #hand-preview, #instructions, #hand-info) {
   --edge-light: 24%;
-  --surface: linear-gradient(150deg, #1b364fc4, #061326d1);
-  --frost: 10px;
-  background: #102339;
-  border: 1px solid #cce1ff4a;
-  border-top-color: #edf7ff80;
-  border-bottom-color: #00071691;
-  box-shadow: inset 0 1px #f3faff29, inset 0 -2px 4px #01091840, 0 7px 25px #01091b47;
-  text-shadow: 0 1px 4px #020812;
+  --surface: linear-gradient(155deg, #d7ebff1c, #11182720 48%, #03091225);
+  --frost: 3px;
+  background: #102339ed;
+  border: 1px solid transparent;
+  box-shadow: inset 0 1px 2px #e6f5ff29, inset 0 -1px 3px #02041077, 0 5px 17px #01091b45;
+  text-shadow: 0 1px 3px #030714, 0 0 5px #030714bf;
 }
-:is(#instructions, #hand-info, #hand-preview, .reading-mode .music-player) {
-  --surface: linear-gradient(150deg, #1b354fed, #071629ee);
-  --frost: 15px;
-  box-shadow: inset 0 1px #f3faff26, inset 0 -2px 4px #01091840, 0 14px 38px #01091b66;
+:is(#instructions, #hand-info) {
+  --surface: linear-gradient(150deg, #152538cc, #050f1ee3);
+  --frost: 9px;
+}
+.reading-mode .music-player:not([data-closed]) {
+  --surface: linear-gradient(150deg, #2734468c, #03101fb3);
+  --frost: 6px;
 }
 @supports (backdrop-filter: blur(1px)) {
   :is(.tools, .music-player, #hand-preview, #instructions, #hand-info) {
     background: var(--surface);
-    backdrop-filter: blur(var(--frost)) saturate(128%);
+    backdrop-filter: var(--lens, blur(0)) blur(var(--frost)) saturate(116%);
   }
 }
 .tools { position: relative }
+:is(.music-player, .tools) button svg { filter: drop-shadow(0 1px 2px #020610e6) }
+.music-player__head, .music-player__options {
+  background: radial-gradient(ellipse at center, #00081563, #00081530 58%, transparent 76%);
+}
+.music-player button[data-action='play'] {
+  background: radial-gradient(ellipse, #050e1b55, #050e1b20 68%, transparent 70%);
+  color: #ffe3aa;
+}
+.music-player button[data-action='play']:enabled:hover { background: #fff1c524 }
+.music-player [data-action='play'] svg { width: 22px; height: 22px }
+.music-player [data-role='time'], .music-player__meta [role='status'] { color: #eff5ff }
+.music-player input { filter: drop-shadow(0 1px 2px #040918bd) }
 @supports (mask-composite: exclude) {
   :is(.tools, .music-player, #hand-preview, #instructions, #hand-info)::before {
     content: '';
@@ -30,8 +43,8 @@
     padding: 5px;
     border-radius: inherit;
     pointer-events: none;
-    background: radial-gradient(ellipse 45% 8px at var(--edge-light) 0, #f4faff55, transparent),
-      linear-gradient(152deg, #b7dcff18, transparent 32%, transparent 69%, #a7caed14);
+    background: radial-gradient(ellipse 37% 5px at var(--edge-light) 0, #f4faffa1, transparent),
+      linear-gradient(152deg, #b7dcff33, transparent 32%, transparent 69%, #98bad32b);
     mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     mask-composite: exclude;
     opacity: .78;
@@ -63,6 +76,8 @@
     backdrop-filter: none;
   }
   :is(.tools, .music-player, #hand-preview, #instructions, #hand-info)::before { content: none }
+  .music-player__head, .music-player__options { background: none }
+  :is(.music-player, .tools) button svg, .music-player input { filter: none }
   #viewer::backdrop, #letter[open] { backdrop-filter: none; background: #04101e }
 }
 @media (forced-colors: active) {

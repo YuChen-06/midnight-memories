@@ -24,8 +24,10 @@ export function showLetter(
     const field = dialog.querySelector<HTMLElement>(`#letter-${name}`)!
     field.textContent = value ?? ''
     field.hidden = !value
+    if (name === 'date' || name === 'location') field.parentElement!.hidden = !value
   }
 
+  paper.querySelector('dl')!.hidden = !content.invitationDate && !content.invitationLocation
   const stage = document.createElement('div')
   stage.className = 'letter-stage'
   stage.innerHTML = `

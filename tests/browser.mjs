@@ -89,7 +89,10 @@ test('Pages production build in Chromium', async context => {
     assert.equal(await active.count(), 0)
     assert.equal(await page.locator('#fallback').isVisible(), false)
     assert.equal(await page.locator('canvas').count(), 1)
-    assert.equal(await page.title(), 'Christmas Tree Memory — A Little Christmas World')
+    assert.equal(await page.title(), 'Merry Christmas')
+    assert.equal(await page.textContent('.brand h1'), 'Merry Christmas')
+    assert.equal(await page.locator('.brand p').count(), 0)
+    assert.equal(await viewer.evaluate(n => getComputedStyle(n, '::backdrop').backdropFilter), 'none')
     assert.equal([...requests].filter(path => path.endsWith('-sm.webp')).length, 10)
     assert.ok(requests.has(url + 'star.svg') && requests.has(url + 'midnight.webp'))
     await page.mouse.move(730, 170)
@@ -183,7 +186,7 @@ test('Pages production build in Chromium', async context => {
     await page.keyboard.press('Escape')
     await page.locator('#letter').waitFor({ state: 'hidden' })
     assert.equal(await page.evaluate(() => document.activeElement.id), 'jump')
-    await choose('打开邀请信')
+    await choose('拆开这封信')
     await button('关闭邀请信').click()
     await page.locator('#letter').waitFor({ state: 'hidden' })
     assert.equal(await page.locator('.letter-stage').count(), 0)
@@ -213,14 +216,16 @@ test('Pages production build in Chromium', async context => {
     assert.equal(await page.isVisible('#music-controls'), false)
     await button('展开播放器').click()
     assert.equal(await audio.count(), 1)
-    await button('关闭播放器').click()
-    assert.equal(await audio.count(), 0)
+    const paused = await audio.elementHandle()
+    await button('最小化播放器').click()
+    assert.equal(await audio.count(), 1)
     assert.equal(await page.evaluate(() => document.activeElement.id), 'music-toggle')
     await button('打开播放器').click()
     await button('播放音乐').waitFor()
     assert.equal(await audio.count(), 1)
-    assert.equal(await audio.getAttribute('src'), null)
-    await button('关闭播放器').click()
+    assert.ok(await paused.evaluate(track => track === document.querySelector('audio') &&
+      track.paused && !track.loop && track.volume === 1 && Math.abs(track.currentTime - .1) < .01))
+    await button('最小化播放器').click()
   })
 
   await context.test('reduced motion, ribbon picking, on-demand loading and drag threshold', async () => {
@@ -315,6 +320,8 @@ test('Pages production build in Chromium', async context => {
     await page.reload({ waitUntil: 'networkidle' })
     await ready()
     await frame()
+    await page.mouse.move(828, 390)
+    await page.getByRole('tooltip', { name: '有一封信，给你' }).waitFor()
     await page.mouse.click(828, 390)
     await page.waitForSelector('#letter[data-letter-state=open]')
     assert.equal(await page.isVisible('#skip-letter'), false)
@@ -336,7 +343,7 @@ test('Pages production build in Chromium', async context => {
     await choose('First Snow')
     await button('回到树前').click()
     assert.ok(adjusted.equals(await view()), 'Closing the collection must restore the camera')
-    await choose('打开邀请信')
+    await choose('拆开这封信')
     await page.waitForSelector('#letter[data-letter-state=open]')
     await page.keyboard.press('Escape')
     assert.ok(adjusted.equals(await view()), 'Camera must return to the same framing')
@@ -405,11 +412,30 @@ test('Pages production build in Chromium', async context => {
       await tab.close()
     }
   })
-  await context.test('a preload failure reloads only once per entry', async () => {
-    const preload = () => page.evaluate(() => window.dispatchEvent(new Event('vite:preloadError', { cancelable: true })))
-    await Promise.all([page.waitForEvent('domcontentloaded'), preload()])
-    await ready()
-    assert.equal(await preload(), true)
+  await context.test('a startup preload failure reloads only once per entry', async () => {
+    const tab = await browser.newPage({ reducedMotion: 'reduce', deviceScaleFactor: .5 })
+    try {
+      // Inject before boot resolves, including on the recovery load.
+      await tab.addInitScript(() => {
+        const listen = window.addEventListener
+        window.addEventListener = function (type, ...args) {
+          listen.call(this, type, ...args)
+          if (type !== 'vite:preloadError') return
+          window.addEventListener = listen
+          queueMicrotask(() => {
+            const attempts = Number(sessionStorage.attempts || 0) + 1
+            sessionStorage.attempts = attempts
+            if (attempts <= 2) window.unhandled = window.dispatchEvent(new Event(type, { cancelable: true }))
+          })
+        }
+      })
+      await tab.goto(url, { waitUntil: 'commit' })
+      await tab.waitForFunction(() => Number(sessionStorage.attempts) >= 2 && document.querySelector('#startup-error')?.hidden)
+      assert.deepEqual(await tab.evaluate(() => [Number(sessionStorage.attempts), window.unhandled,
+        performance.getEntriesByType('navigation')[0].type]), [2, true, 'reload'])
+    } finally {
+      await tab.close()
+    }
   })
   await context.test('reduced motion settles an in-flight intro and WebGL fallback keeps the index', async () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })

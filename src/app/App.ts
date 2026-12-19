@@ -1,3 +1,5 @@
+import { author } from '../content/author'
+import { mountLenses } from '../styles/lens'
 import { gsap } from 'gsap'
 import type { Manifest, MemoryGroup } from '../content/manifest'
 import type { ExperienceConfig } from '../content/experience'
@@ -17,6 +19,8 @@ function setIcon(target: Element, name: string, label?: string) {
 }
 
 export function start(manifest: Manifest, experience: ExperienceConfig) {
+  let removeLenses: (() => void) | undefined
+  const setupLenses = requestAnimationFrame(() => { removeLenses = mountLenses() })
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   const main = element('main')
   const viewer = element<HTMLDialogElement>('#viewer')
@@ -26,7 +30,29 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   const indexPanel = element('#index')
   const jump = element('#jump')
   jump.after(indexPanel)
+  document.documentElement.lang = author.language
+  document.documentElement.style.setProperty('--gold', author.accent)
+  document.title = element('.brand h1').textContent = author.title
+  element('#letter-hint').hidden = !experience.letter.enabled
+  element('#letter-hint').textContent = author.copy.letterHint + '。点信封' + author.copy.letterAction + '。'
   const tip = element('#tip')
+  function hint(text?: string, x = 0, y = 0) {
+    tip.hidden = !text
+    if (!text) return
+    if (tip.textContent !== text) tip.textContent = text
+    const left = Math.max(12, Math.min(innerWidth - tip.offsetWidth - 12, x - tip.offsetWidth / 2))
+    const top = y < tip.offsetHeight + 12 ? y + 66 : y - tip.offsetHeight
+    tip.style.transform = `translate(${left}px, ${Math.min(top, innerHeight - tip.offsetHeight - 8)}px)`
+  }
+  function hintFor(button: HTMLElement, text: string) {
+    const show = () => {
+      const box = button.getBoundingClientRect()
+      hint(text, box.left + box.width / 2, box.top - 8)
+    }
+    button.onpointerenter = e => { if (e.pointerType !== 'touch') show() }
+    button.onfocus = () => { if (button.matches(':focus-visible')) show() }
+    button.onblur = button.onpointerleave = () => hint()
+  }
   const fallback = element('#fallback')
   const image = element<HTMLImageElement>('#photo')
   const full = element<HTMLButtonElement>('#full')
@@ -63,13 +89,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
       openMemory(navigation.photos.indexOf(memory))
     },
     letter: experience.letter.enabled ? () => openLetter(canvas) : undefined,
-    hover(title, event) {
-      tip.hidden = !title || !event
-      if (title && event) {
-        tip.textContent = title
-        tip.style.transform = `translate(${event.clientX}px, ${event.clientY - 20}px) translate(-50%,-100%)`
-      }
-    },
+    hover: hint,
     lost() {
       enterReading('lost')
     },
@@ -147,6 +167,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   function dismissIndex() {
     if (indexPanel.matches(':popover-open')) indexPanel.hidePopover()
   }
+  invitation.lastChild!.textContent = author.copy.letterAction
   invitation.hidden = !experience.letter.enabled
   invitation.onclick = () => {
     dismissIndex()
@@ -155,6 +176,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
 
   async function openLetter(trigger: HTMLElement) {
     if (!experience.letter.enabled || !navigation.openLetter()) return
+    hint()
     const session = letterSession = new AbortController()
     scene?.setModal(true)
     const finish = () => {
@@ -177,7 +199,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     } catch {
       if (session.signal.aborted) return
       finish()
-      invitation.title = 'Invitation unavailable. Try again.'
+      invitation.title = '信件暂时打不开，请重试。'
     }
   }
   const groups = manifest.groups.map(group => {
@@ -199,6 +221,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     const group = manifest.groups[index]
     button.hidden = !group
     if (!group) return
+    hintFor(button, group.title)
     button.setAttribute('aria-label', `打开${group.title}相册`)
     button.onclick = () => {
       button.focus()
@@ -207,6 +230,8 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   })
   const letterHotspot = fallback.querySelector<HTMLButtonElement>('[data-fallback-letter]')
   if (letterHotspot) {
+    letterHotspot.setAttribute('aria-label', author.copy.letterAction)
+    hintFor(letterHotspot, author.copy.letterHint)
     letterHotspot.hidden = !experience.letter.enabled
     letterHotspot.onclick = () => openLetter(letterHotspot)
   }
@@ -254,6 +279,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   element('#open').onclick = () => openMemory(navigation.page * navigation.pageSize)
 
   function open(dialog: HTMLDialogElement) {
+    hint()
     returnFocus = document.activeElement instanceof HTMLButtonElement ? document.activeElement : canvas
     scene?.setModal(true)
     dialog.showModal()
@@ -429,7 +455,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     viewerCopy.scrollTop = 0
     const date = element<HTMLTimeElement>('time')
     date.dateTime = memory.date
-    date.textContent = new Date(memory.date).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })
+    date.textContent = new Date(memory.date).toLocaleDateString(author.language, { dateStyle: 'long', timeZone: 'UTC' })
     element('#count').textContent = `${navigation.photo! + 1} / ${navigation.photos.length}`
     if (firstOpen) open(viewer)
     viewerMotion?.kill()
@@ -490,11 +516,13 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   document.addEventListener('keydown', key)
   motion.addEventListener('change', preference)
   return () => {
+    cancelAnimationFrame(setupLenses)
+    removeLenses?.()
     media?.abort()
     letterSession?.abort()
     disposeHands?.()
     fallback.querySelectorAll<HTMLButtonElement>('[data-fallback-group], [data-fallback-letter]').forEach(button => {
-      button.onclick = null
+      button.onclick = button.onpointerenter = button.onpointerleave = button.onfocus = button.onblur = null
     })
     invitation.onclick = null
     invitation.hidden = true

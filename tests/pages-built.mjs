@@ -34,6 +34,7 @@ test('frozen Pages subpath supports touch, keyboard and independent reading', as
     await page.locator('[data-fallback-group="1"]').press('Enter')
     await page.waitForSelector('#viewer[open]')
     await page.keyboard.press('Escape')
+    assert.equal(await page.getAttribute('[data-fallback-letter]', 'aria-label'), '拆开这封信')
     await page.tap('[data-fallback-letter]')
     await page.waitForSelector('#letter[data-letter-state=open]')
     assert.match(await page.textContent('#letter-body'), /winter world/)
