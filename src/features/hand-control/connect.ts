@@ -1,6 +1,7 @@
 import { createHandControl } from './HandControl'
 import { createHandWorker } from './frames'
 import type { HandControlSnapshot, HandInput } from './contract'
+export { createHandWarmup } from './warmup'
 
 export function connect(input: (hand: HandInput) => void, update: (state: HandControlSnapshot) => void,
   signal: AbortSignal, preview: HTMLVideoElement) {

@@ -26,6 +26,8 @@ The repository keeps the public Worker publish path disabled until the server-au
 
 Verify both origins separately in Chrome, including the invitation and player, a warm reload, a cache bypass and a new session. On a regression confirm the mapping and current version again, then run `node_modules/.bin/wrangler versions deploy -c wrangler.jsonc "$STABLE_VERSION@100%"` using the recorded ID. Verify the restored entry and all its dependencies. Rollback does not restore external resources.
 
+The no-WebGL path is a real reading mode with an inline tree visual and the same DOM album, photo and invitation controls. It does not download the large WebGL scene poster. Hand-control prewarm is intent-driven and uses the same-origin versioned `hand-v1/` files. It never opens a camera session. The camera request remains gated by the explicit enable button.
+
 HTML revalidates on the Worker. Known fingerprinted assets and the six verified `hand-v1/` files receive immutable caching. Pages sets its own headers. A tab can still request an older chunk during propagation or rollback. Keep the bounded reload in `src/main.ts`, avoid split deployments and verify a missing chunk returns 404. A single location cannot prove global propagation.
 
 The interaction suite uses Chrome fake video, FFmpeg and Apple’s CDN. Run `HAND_URL=https://christmas.ychub.xyz/ node --test tests/hand-ui.mjs` and repeat with the full Pages URL. Check for an idle first visit and same-origin downloads after consent. On a configured primary Worker verify `camera=(self)`, blocked microphone access and the hand Worker’s own CSP. Never broaden camera access for embeds. Keep the Personal and sample camera policy disabled.

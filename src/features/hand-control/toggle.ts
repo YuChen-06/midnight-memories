@@ -1,4 +1,4 @@
-import { connect } from './connect'
+import { connect, createHandWarmup } from './connect'
 import type { HandControlSnapshot, HandInput } from './contract'
 import './preview.css'
 
@@ -20,6 +20,7 @@ export function mountHandControl(action: (input: { type: 'palm', x: number, y: n
 
   const events = new AbortController()
   const { signal } = events
+  const warmup = createHandWarmup(signal)
   let control: ReturnType<typeof connect> | undefined
   let timer: ReturnType<typeof setTimeout>
   let tracking = false
@@ -67,6 +68,7 @@ export function mountHandControl(action: (input: { type: 'palm', x: number, y: n
   const stop = () => control?.stop()
   toggle.hidden = !window.isSecureContext
   toggle.addEventListener('click', () => {
+    warmup.schedule()
     if (toggle.getAttribute('aria-pressed') === 'true') stop()
     else info.togglePopover()
   }, { signal })
@@ -81,6 +83,7 @@ export function mountHandControl(action: (input: { type: 'palm', x: number, y: n
     info.hidePopover()
     toggle.focus()
   }, { signal })
+  toggle.addEventListener('focus', () => warmup.schedule(), { signal })
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !document.querySelector('dialog[open], :popover-open, #collection:not([hidden])')) stop()
   }, { signal })
@@ -97,6 +100,7 @@ export function mountHandControl(action: (input: { type: 'palm', x: number, y: n
   return () => {
     dialogs.disconnect()
     events.abort()
+    warmup.dispose()
     control?.dispose()
     clearTimeout(timer)
     toggle.hidden = true

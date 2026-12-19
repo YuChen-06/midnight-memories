@@ -58,6 +58,103 @@
   background: var(--grain), linear-gradient(#785134, #cfac78 24%, #f5ddaf 75%);
   box-shadow: inset 0 8px 16px #642e1838, 0 2px #d3ad70, 0 4px #8b6746, 0 22px 44px #0007;
 }
+.letter-ribbon {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  margin: auto;
+  width: min(78%, 72dvh);
+  aspect-ratio: 1.54;
+  pointer-events: none;
+}
+.letter-ribbon-band {
+  position: absolute;
+  display: block;
+  background:
+    var(--grain),
+    linear-gradient(90deg, #8a5a28, #e6c277 42%, #b27b32 72%, #6d431d);
+  box-shadow: inset 0 1px #fff1b599, inset 0 -1px #57341599, 0 2px 4px #40281270;
+}
+.letter-ribbon-band--horizontal {
+  inset: 44% 0 auto;
+  height: clamp(8px, 1.3dvh, 11px);
+  transform: translateY(-50%);
+}
+.letter-ribbon-band--vertical {
+  inset: 0 auto 0 50%;
+  width: clamp(8px, 1.3dvh, 11px);
+  transform: translateX(-50%);
+  background:
+    var(--grain),
+    linear-gradient(90deg, #70471f, #d8ad5d 46%, #986327 78%, #5d3819);
+}
+.letter-ribbon-knot {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: clamp(42px, 9%, 54px);
+  height: clamp(28px, 6%, 36px);
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 3px 3px #40131c80);
+}
+.letter-ribbon-loop, .letter-ribbon-tail, .letter-ribbon-center {
+  position: absolute;
+  display: block;
+  background:
+    var(--grain),
+    linear-gradient(145deg, #e1bb6c, #a96e29 66%, #6f431b);
+  box-shadow: inset 0 1px #fff0b699, inset 0 -1px #58361599;
+}
+.letter-ribbon-loop {
+  top: 1px;
+  width: 52%;
+  height: 42%;
+  border-radius: 56% 44% 48% 52%;
+}
+.letter-ribbon-loop--left {
+  left: -1%;
+  transform: rotate(25deg) skewX(-10deg);
+}
+.letter-ribbon-loop--right {
+  right: -1%;
+  transform: rotate(-25deg) skewX(10deg);
+}
+.letter-ribbon-tail {
+  top: 39%;
+  width: 58%;
+  height: 61%;
+  clip-path: polygon(0 0, 100% 0, 79% 100%, 51% 73%, 17% 100%);
+}
+.letter-ribbon-tail--left {
+  left: -7%;
+  transform: rotate(19deg);
+}
+.letter-ribbon-tail--right {
+  right: -7%;
+  transform: rotate(-19deg);
+}
+.letter-ribbon-center {
+  inset: 18% 37% 21%;
+  z-index: 1;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #996025, #e5c273 48%, #80501f);
+  box-shadow: inset 1px 0 #fff0b699, inset -1px 0 #5a351799, 0 1px 2px #3c241070;
+}
+.letter-seal {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  top: 44%;
+  width: clamp(28px, 5.5%, 38px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 18%, #db7161, #9d2f3c 58%, #661526);
+  box-shadow: inset 1px 2px 3px #ffb09088, inset -2px -2px 3px #4b0d1c88, 0 3px 5px #3b131870;
+}
+.letter-seal svg { width: 62%; fill: #f6d38f; filter: drop-shadow(0 1px #5c1523) }
 .letter-flap {
   z-index: 3;
   transform-origin: 50% 0;
@@ -84,36 +181,6 @@
   background: linear-gradient(145deg, #916021, #eac581, #83531e);
   clip-path: polygon(2% 0, 50% 57%, 98% 0, 98.6% 0, 50% 57.7%, 1.4% 0);
 }
-.letter-seal {
-  position: absolute;
-  z-index: 1;
-  inset: 44% 0 auto;
-  margin: auto;
-  width: 18%;
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  border-radius: 49% 51% 46% 54% / 54% 45% 55% 46%;
-  background:
-    var(--grain),
-    radial-gradient(ellipse at 32% 12%, #ffb89391, transparent 28%),
-    radial-gradient(circle at 44% 39%, #ce5347, #992734 50%, #690e20 63%, #b53c35 71%, #7a1321);
-  box-shadow: inset 2px 3px 4px #ffa994a6, inset -2px -3px 3px #520e1f99, 0 2px #60151f, 1px 6px 8px #47192070;
-}
-.letter-seal::before, .letter-seal::after {
-  content: '';
-  position: absolute;
-  inset: 11%;
-  border: 1px solid #f3c285;
-  border-radius: 50%;
-  box-shadow: inset 1px 4px 6px #48041e91, 0 1px 2px #4a031f, 0 -1px #ffc89580;
-}
-.letter-seal::after {
-  inset: 17%;
-  border: 1px dotted #f5c78a9c;
-  box-shadow: none;
-}
-.letter-seal svg { width: 58%; fill: #ffdfa0; stroke: none; filter: drop-shadow(0 2px 1px #590f1f) }
 .letter-pocket {
   z-index: 2;
   clip-path: polygon(0 0, 42% 47%, 50% 40%, 58% 47%, 100% 0, 100% 100%, 0 100%);

@@ -1,12 +1,13 @@
 import { gsap } from 'gsap'
 import type { createScene } from './SceneManager'
 
-export function playIntro(scene: ReturnType<typeof createScene>, reduced: boolean) {
+export function playIntro(scene: ReturnType<typeof createScene>, reduced: boolean, ready?: () => void) {
   const main = document.querySelector('main')!
   const canvas = document.querySelector('canvas')!
   main.inert = !!scene && !reduced
   if (!scene || reduced) {
     main.classList.remove('arriving')
+    ready?.()
     return
   }
   const layers = main.querySelectorAll('canvas, .brand img, h1, .brand p, .tools, footer')
@@ -29,6 +30,7 @@ export function playIntro(scene: ReturnType<typeof createScene>, reduced: boolea
     gsap.set(layers, { clearProps: 'opacity,transform' })
     main.inert = false
     scene?.setModal(false)
+    ready?.()
   }
 
   Object.assign(intro, { sky: 0, gather: 0, star: 0, ribbon: 0, ornaments: 0 })

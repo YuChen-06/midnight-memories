@@ -60,7 +60,9 @@ export function inspectDemo(root = 'dist', target = 'pages') {
         if (!/^assets\/connect-[\w-]{8}\.js$/.test(path)) {
           requireCheck(!/getUserMedia|mediaDevices/i.test(text), 'Private or remote reference')
         }
-        if (path !== '_headers' && !path.startsWith('assets/hand.worker-')) requireCheck(!text.includes('hand_landmarker'), 'Unexpected model reference')
+        if (path !== '_headers' && !/^assets\/(?:hand\.worker|connect)-/.test(path)) {
+          requireCheck(!text.includes('hand_landmarker'), 'Unexpected model reference')
+        }
         requireCheck(!/local-track\.mp3|dist-personal|private\/|SoftAccessGate|PRIMARY_PIN|SESSION_SECRET|\/api\/unlock|BEGIN [A-Z ]*PRIVATE KEY|Bearer\s+[\w.-]{12}|(?:ghp_|github_pat_|AKIA)[\w-]{12}|["']?\bpin["']?\s*[:=]\s*["']?\d{6,}|https?:\/\/(?!www\.w3\.org\/|gsap\.com\b|local\.invalid\b)/i.test(text), 'Private or remote reference')
       }
     }

@@ -30,15 +30,22 @@ export function showLetter(
   stage.className = 'letter-stage'
   stage.innerHTML = `
     <div class="letter-envelope" aria-hidden="true"></div>
+    <div class="letter-ribbon" aria-hidden="true">
+      <span class="letter-ribbon-band letter-ribbon-band--horizontal"></span>
+      <span class="letter-ribbon-band letter-ribbon-band--vertical"></span>
+      <span class="letter-ribbon-knot">
+        <span class="letter-ribbon-loop letter-ribbon-loop--left"></span>
+        <span class="letter-ribbon-loop letter-ribbon-loop--right"></span>
+        <span class="letter-ribbon-tail letter-ribbon-tail--left"></span>
+        <span class="letter-ribbon-tail letter-ribbon-tail--right"></span>
+        <span class="letter-ribbon-center"></span>
+      </span>
+    </div>
+    <span class="letter-seal" aria-hidden="true">
+      <svg viewBox="0 0 48 48"><path d="M24 4L27 20 42 24 27 28 24 44 21 28 6 24 21 20Z"/><path d="M14 14L24 20 34 14 28 24 34 34 24 28 14 34 20 24Z" opacity=".6"/></svg>
+    </span>
     <div class="letter-flap" aria-hidden="true">
       <div class="letter-lining"></div>
-      <span class="letter-seal">
-        <svg viewBox="0 0 48 48">
-          <path d="M24 4L27 20 42 24 27 28 24 44 21 28 6 24 21 20Z"/>
-          <path d="M14 14L24 20 34 14 28 24 34 34 24 28 14 34 20 24Z" opacity=".6"/>
-          <circle cx="24" cy="24" r="2.25" fill="#a36137"/>
-        </svg>
-      </span>
     </div>
     <div class="letter-sheet">
       <div class="letter-folds" aria-hidden="true"><div></div><div></div><div></div></div>
@@ -114,27 +121,35 @@ export function showLetter(
       .from(dialog, { opacity: 0, duration: .55 }, .08)
       .to(camera, { progress: motion.matches ? 0 : 1, duration: .78, onUpdate: update }, 0)
       .from(stage, { scale: .31, rotation: -5, yPercent: 5, opacity: 0, duration: .63, ease: 'power2.out' }, .24)
-      .to('.letter-seal', { scale: .96, y: 1, duration: .12 }, .88)
-      .to('.letter-seal', { scale: 1.1, rotation: -9, y: -10, opacity: 0, duration: .28 }, 1)
-      .to('.letter-flap', { rotationX: 172, duration: .7, ease: 'sine.inOut' }, 1.12)
-      .set('.letter-flap', { zIndex: 0 }, 1.48)
-      .set('.letter-lining', { visibility: 'visible' }, 1.48)
-      .fromTo('.letter-sheet', { scale: .62, autoAlpha: 0 }, { autoAlpha: 1, duration: .16 }, 1.38)
-      .to('.letter-sheet', { scale: .71, yPercent: -18, rotation: -1.5, duration: .64 }, 1.53)
+      .to('.letter-ribbon-knot', { scale: .82, rotation: -8, y: 2, duration: .12 }, .88)
+      .to('.letter-ribbon-knot', { scale: 1.08, rotation: 13, y: -13, autoAlpha: 0, duration: .24 }, 1)
+      .to('.letter-seal', { scale: 1.08, rotation: -9, y: -12, autoAlpha: 0, duration: .24 }, 1)
+      .to('.letter-ribbon-band--horizontal', {
+        xPercent: 112, rotation: -4, autoAlpha: 0, duration: .42, ease: 'power2.in',
+      }, 1.06)
+      .to('.letter-ribbon-band--vertical', {
+        yPercent: -112, rotation: 3, autoAlpha: 0, duration: .46, ease: 'power2.in',
+      }, 1.1)
+      .set('.letter-ribbon', { visibility: 'hidden' }, 1.56)
+      .to('.letter-flap', { rotationX: 172, duration: .7, ease: 'sine.inOut' }, 1.42)
+      .set('.letter-flap', { zIndex: 0 }, 1.78)
+      .set('.letter-lining', { visibility: 'visible' }, 1.78)
+      .fromTo('.letter-sheet', { scale: .62, autoAlpha: 0 }, { autoAlpha: 1, duration: .16 }, 1.66)
+      .to('.letter-sheet', { scale: .71, yPercent: -18, rotation: -1.5, duration: .64 }, 1.81)
       .to('.letter-envelope, .letter-flap, .letter-pocket', {
         yPercent: 92, autoAlpha: 0, duration: .66,
-      }, 1.76)
-      .to('.letter-sheet', { scale: 1, yPercent: 0, rotation: 0, duration: .83 }, 2.17)
+      }, 2.04)
+      .to('.letter-sheet', { scale: 1, yPercent: 0, rotation: 0, duration: .83 }, 2.45)
       .fromTo('.letter-folds', { maxWidth: '96dvh', maxHeight: '175vw' }, {
         maxWidth: '200dvh', maxHeight: '350vw', duration: .66,
-      }, 2.25)
-      .from('.letter-folds :first-child', { rotationX: -180, duration: .72, ease: 'sine.inOut' }, 2.09)
-      .from('.letter-folds :last-child', { rotationX: 180, duration: .67, ease: 'sine.inOut' }, 2.28)
-      .from(paper, { opacity: 0, duration: .24 }, 2.91)
-      .to('.letter-folds', { autoAlpha: 0, duration: .19 }, 3.04)
+      }, 2.53)
+      .from('.letter-folds :first-child', { rotationX: -180, duration: .72, ease: 'sine.inOut' }, 2.37)
+      .from('.letter-folds :last-child', { rotationX: 180, duration: .67, ease: 'sine.inOut' }, 2.56)
+      .from(paper, { opacity: 0, duration: .24 }, 3.19)
+      .to('.letter-folds', { autoAlpha: 0, duration: .19 }, 3.32)
       .from([...paper.children].filter(child => !child.hasAttribute('hidden')), {
         opacity: 0, y: 5, duration: .4, stagger: .065, ease: 'power2.out',
-      }, 3.02)
+      }, 3.3)
     const { dismiss, reveal } = controlLetter(timeline, motion, signal, finish, () => {
       hideSkip()
       dialog.dataset.letterState = 'closing'

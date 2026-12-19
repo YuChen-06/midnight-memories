@@ -31,7 +31,8 @@ canvas:active { cursor: grabbing }
 .arriving :is(canvas, .brand img, h1, .brand p, .tools, footer) { opacity: 0 }
 .arriving #music { visibility: hidden }
 #invitation, #music-toggle { color: var(--gold) }
-#startup-error { position: fixed; inset: 40% 10% auto; text-align: center; z-index: 10 }
+#startup-error { position: fixed; inset: 40% 10% auto; text-align: center; z-index: 10; color: #dce8f5 }
+#startup-error button { margin-inline-start: 12px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 20px; color: var(--gold); background: var(--glass) }
 svg { display: block; stroke: currentColor; stroke-width: 1.55; fill: none; stroke-linecap: round; stroke-linejoin: round }
 button {
   display: inline-flex;
@@ -296,13 +297,47 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
   padding: 6px 12px;
 }
 .paging { flex: none; gap: 17px; margin-top: 36px; font-size: 13px; font-variant-numeric: tabular-nums }
-#fallback #index { position: static; width: 100%; max-height: calc(var(--dialog-height) - 145px); margin: auto }
-#fallback { padding: 0; position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); width: min(420px, var(--dialog-width)); text-align: center }
+#fallback {
+  padding: clamp(18px, 3vw, 42px);
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%,-50%);
+  width: min(980px, var(--dialog-width));
+  max-height: var(--dialog-height);
+  display: grid;
+  grid-template-columns: minmax(190px, .72fr) minmax(260px, 1fr);
+  align-items: center;
+  gap: clamp(20px, 5vw, 70px);
+  text-align: left;
+  overflow: auto;
+}
+#fallback-tree { width: min(100%, 320px); justify-self: center; filter: drop-shadow(0 12px 28px #0006) }
+#fallback-tree svg { width: 100%; height: auto; stroke-linejoin: round }
+.fallback-copy { min-width: 0 }
+.fallback-kicker { color: var(--gold); font-size: 10px; letter-spacing: .18em; margin-bottom: 11px }
+#fallback-title { margin: 0 0 13px; font-size: clamp(34px, 4vw, 58px) }
+.fallback-copy > p:not(.fallback-kicker):not(.fallback-hint) { color: #c3cedc; line-height: 1.75; max-width: 35em }
+.fallback-hint { margin: 22px 0 9px; color: var(--gold); font-size: 13px }
+#fallback #index { position: static; width: 100%; max-height: none; margin: 0; min-width: 0; background: #04102070 }
+.reading-mode > :is(header, footer, #jump, #tip) { visibility: hidden }
+.reading-mode #fallback { z-index: 2 }
 @media (max-width: 1240px) {
   footer { grid-template-columns: 140px minmax(0, 1fr) 140px }
   #collection { gap: 4px }
   #back, #open { padding-inline: 12px }
   #group-title { font-size: 13px }
+}
+@media (max-width: 640px) {
+  #fallback {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 22px 16px;
+  }
+  #fallback-tree { width: min(52vw, 220px); max-height: 34dvh }
+  #fallback-tree svg { max-height: 34dvh }
+  .fallback-copy { width: 100% }
+  .fallback-hint { margin-top: 14px }
 }
 @media (max-width: 900px), (max-height: 540px) {
   :root {

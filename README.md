@@ -18,6 +18,8 @@ Both the main experience and the GitHub Pages mirror use synthetic media and fic
 - Open a print, browse with **←** and **→**, and press **Esc** to close. Select the envelope to read the letter.
 - Use **Tab** and **Enter** to reach the album index for keyboard access or when WebGL is unavailable. The public demo attempts a quiet music start and keeps the player available when the browser requires a gesture.
 - For optional hand control, choose the hand icon and **Enable Hand Control**. An open palm gently stirs the nearby starlight. Hand input does not select photos or operate controls, and camera images stay on your device.
+- When WebGL is unavailable, a complete tree-shaped reading view keeps the photos, albums and invitation readable instead of leaving a blank scene.
+- Hand assets may warm after an explicit hand-control intent. This never requests the camera. `getUserMedia` still runs only after **Enable Hand Control**.
 
 ## Credits
 

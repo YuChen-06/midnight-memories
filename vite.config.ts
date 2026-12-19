@@ -112,7 +112,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
           if (asset.type !== 'chunk' || !/getUserMedia|mediaDevices/i.test(asset.code)) continue
           const owners = asset.moduleIds.filter(id => id.endsWith('.ts'))
           if (asset.name !== 'connect' || !owners.some(id => id.endsWith('/hand-control/connect.ts')) ||
-            owners.some(id => !/\/features\/hand-control\/(connect|HandControl|frames|landmarks)\.ts$/.test(id))) {
+            owners.some(id => !/\/features\/hand-control\/(connect|HandControl|frames|landmarks|warmup)\.ts$/.test(id))) {
             this.error('Unreviewed camera module')
           }
         }

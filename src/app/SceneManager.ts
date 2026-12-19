@@ -43,6 +43,10 @@ export interface PhotoFocus {
 }
 
 export function createScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Events) {
+  canvas.addEventListener('webglcontextcreationerror', event => {
+    if (import.meta.env?.DEV) console.warn('WebGL context creation failed',
+      'statusMessage' in event ? event.statusMessage || 'unknown' : 'unknown')
+  }, { once: true })
   const context = canvas.getContext('webgl2', { alpha: false, powerPreference: 'high-performance' })
   if (!context) return
   const renderer = new WebGLRenderer({ canvas, context })

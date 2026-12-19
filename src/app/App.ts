@@ -18,6 +18,7 @@ function setIcon(target: Element, name: string, label?: string) {
 
 export function start(manifest: Manifest, experience: ExperienceConfig) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
+  const main = element('main')
   const viewer = element<HTMLDialogElement>('#viewer')
   const guide = element<HTMLDialogElement>('#instructions')
   const toolbar = element('#collection')
@@ -45,6 +46,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   const focusProgress = { value: 0 }
   const viewerCopy = element('#viewer-copy')
   const print = element('.print')
+  main.dataset.sceneState = 'booting'
 
   document.querySelectorAll<HTMLElement>('[data-icon]').forEach(target => {
     setIcon(target, target.dataset.icon!)
@@ -67,12 +69,13 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     },
     lost(lost) {
       contextLost = lost
+      main.dataset.sceneState = lost ? 'lost' : 'interactive'
       if (lost) finishIntro?.()
       showIndex(lost)
     },
     collectionBottom: () => toolbar.getBoundingClientRect().top,
   })
-  const finishIntro = playIntro(scene, motion.matches)
+  const finishIntro = playIntro(scene, motion.matches, () => { main.dataset.sceneState = scene ? 'interactive' : 'reading' })
   const disposeHands = scene && !experience.privateBuild ? mountHandControl(scene.action) : undefined
   const toolbarObserver = new ResizeObserver(() => scene?.fitCollection())
   toolbarObserver.observe(toolbar)
@@ -80,6 +83,10 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   function showIndex(visible: boolean) {
     fallback.hidden = !visible
     jump.hidden = visible
+    canvas.hidden = visible
+    main.classList.toggle('reading-mode', visible)
+    main.dataset.renderer = visible ? 'fallback' : 'webgl'
+    main.dataset.sceneState = visible ? 'reading' : 'interactive'
     if (visible) {
       indexPanel.removeAttribute('popover')
       fallback.append(indexPanel)
