@@ -48,7 +48,10 @@ export function mountHandControl(action: (input: { type: 'palm', x: number, y: n
       showPreview(true)
     }
     const running = state === 'active' || state === 'starting'
-    if (!running) preview.remove()
+    if (!running) {
+      warmup.cancel()
+      preview.remove()
+    }
     toggle.dataset.state = state
     toggle.setAttribute('aria-pressed', String(running))
     toggle.setAttribute('aria-label', state === 'starting' ? '取消启用手势' : running ? '关闭手势和摄像头' : '手势互动')
@@ -65,15 +68,20 @@ export function mountHandControl(action: (input: { type: 'palm', x: number, y: n
     }
   }
 
-  const stop = () => control?.stop()
+  const stop = () => {
+    warmup.cancel()
+    control?.stop()
+  }
   toggle.hidden = !window.isSecureContext
   toggle.addEventListener('click', () => {
-    warmup.schedule()
     if (toggle.getAttribute('aria-pressed') === 'true') stop()
-    else info.togglePopover()
+    else if (info.togglePopover()) warmup.schedule()
   }, { signal })
   enable.addEventListener('click', event => {
     if (!event.isTrusted || !info.matches(':popover-open') || document.hidden || document.querySelector('dialog[open]')) return
+    // Let active requests populate the HTTP cache, but never queue a second
+    // download behind a Worker that is already starting.
+    warmup.cancelPending()
     try {
       control ??= connect(input, update, signal, preview)
       control.start()
@@ -83,7 +91,17 @@ export function mountHandControl(action: (input: { type: 'palm', x: number, y: n
     info.hidePopover()
     toggle.focus()
   }, { signal })
-  toggle.addEventListener('focus', () => warmup.schedule(), { signal })
+  toggle.addEventListener('focus', () => {
+    if (toggle.getAttribute('aria-pressed') !== 'true') warmup.schedule()
+  }, { signal })
+  toggle.addEventListener('blur', () => {
+    if (!info.matches(':popover-open')) warmup.cancel()
+  }, { signal })
+  info.addEventListener('beforetoggle', event => {
+    if (event.newState === 'closed' && toggle.getAttribute('aria-pressed') !== 'true') warmup.cancel()
+  }, { signal })
+  document.addEventListener('visibilitychange', () => { if (document.hidden) warmup.cancel() }, { signal })
+  window.addEventListener('pagehide', warmup.cancel, { signal })
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !document.querySelector('dialog[open], :popover-open, #collection:not([hidden])')) stop()
   }, { signal })
@@ -100,7 +118,6 @@ export function mountHandControl(action: (input: { type: 'palm', x: number, y: n
   return () => {
     dialogs.disconnect()
     events.abort()
-    warmup.dispose()
     control?.dispose()
     clearTimeout(timer)
     toggle.hidden = true

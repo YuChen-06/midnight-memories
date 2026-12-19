@@ -20,6 +20,23 @@ function observeCamera(permission) {
     }
   }, true)
   document.addEventListener('click', () => { state.clicking = false })
+  // Hold speculative work until the test explicitly grants an idle slot.
+  const idle = new Map()
+  let next = 0
+  const requestIdle = window.requestIdleCallback.bind(window)
+  const cancelIdle = window.cancelIdleCallback.bind(window)
+  window.requestIdleCallback = (callback, options) => {
+    if (options?.timeout !== 750) return requestIdle(callback, options)
+    idle.set(--next, callback)
+    return next
+  }
+  window.cancelIdleCallback = id => id < 0 ? idle.delete(id) : cancelIdle(id)
+  state.flush = () => {
+    const callbacks = [...idle.values()]
+    idle.clear()
+    for (const callback of callbacks) callback()
+    return callbacks.length
+  }
   const devices = navigator.mediaDevices
   const capture = devices.getUserMedia.bind(devices)
   devices.getUserMedia = async constraints => {
@@ -83,7 +100,7 @@ test('production hand control requires explicit consent', async suite => {
     const errors = []
     const assets = new Set()
     const workers = []
-    page.on('pageerror', error => errors.push(error.name))
+    page.on('pageerror', error => errors.push(error.message))
     page.on('worker', worker => workers.push(worker.url()))
     session.on('response', response => {
       if (response.url().startsWith(directory) && response.ok()) assets.add(response.url().slice(directory.length))
@@ -112,12 +129,25 @@ test('production hand control requires explicit consent', async suite => {
     const idle = { calls: [], tracks: [], workers: 0, terminated: 0 }
     assert.deepEqual(await page.evaluate(cameraStatus), idle)
     assert.equal(await page.isVisible('#enable-hand'), false)
+    assert.equal(await page.evaluate(() => window.handTest.flush()), 0)
+    assert.equal(assets.size, 0)
     await page.click('#hand')
     await page.waitForSelector('#enable-hand')
     await page.evaluate(() => document.querySelector('#enable-hand').click())
     assert.deepEqual(await page.evaluate(cameraStatus), idle)
     assert.deepEqual(workers, [])
     assert.equal(assets.size, 0)
+    if (permission === 'granted' && !await page.locator('meta[name=experience][content=primary]').count()) {
+      await page.keyboard.press('Escape')
+      assert.equal(await page.evaluate(() => window.handTest.flush()), 0)
+      await page.click('#hand')
+      const warmed = runtime.map(file => page.waitForResponse(directory + file))
+      assert.equal(await page.evaluate(() => window.handTest.flush()), 1)
+      await Promise.all((await Promise.all(warmed)).map(response => response.finished()))
+      assert.deepEqual(await page.evaluate(cameraStatus), idle)
+      assert.deepEqual(workers, [])
+      assert.deepEqual([...assets].sort(), [...runtime].sort())
+    }
     if (permission === 'replay') {
       await session.route(/\/hand\.worker[^/]*\.js$/, route => route.fulfill({
         contentType: 'text/javascript',
@@ -139,6 +169,7 @@ test('production hand control requires explicit consent', async suite => {
     await page.waitForFunction(() => window.handTest.calls.length > 0)
     const expected = { clicks: 1, video: true, audio: false }
     assert.equal(await page.evaluate(() => window.handTest.synchronous), true)
+    assert.equal(await page.evaluate(() => window.handTest.flush()), 0)
     if (permission === 'denied' || permission === 'missing') {
       await page.waitForSelector(stopped)
       assert.deepEqual(await page.evaluate(cameraStatus), {

@@ -31,19 +31,29 @@ export function showLetter(
   stage.innerHTML = `
     <div class="letter-envelope" aria-hidden="true"></div>
     <div class="letter-ribbon" aria-hidden="true">
-      <span class="letter-ribbon-band letter-ribbon-band--horizontal"></span>
       <span class="letter-ribbon-band letter-ribbon-band--vertical"></span>
-      <span class="letter-ribbon-knot">
-        <span class="letter-ribbon-loop letter-ribbon-loop--left"></span>
-        <span class="letter-ribbon-loop letter-ribbon-loop--right"></span>
-        <span class="letter-ribbon-tail letter-ribbon-tail--left"></span>
-        <span class="letter-ribbon-tail letter-ribbon-tail--right"></span>
-        <span class="letter-ribbon-center"></span>
+      <div class="letter-ribbon-band letter-ribbon-band--horizontal">
+        <svg class="letter-ribbon-knot" viewBox="-70 -50 140 100" focusable="false">
+          <defs>
+            <linearGradient id="letter-satin" gradientUnits="userSpaceOnUse" x1="0" y1="-32" x2="20" y2="46">
+              <stop stop-color="#9e6124"/>
+              <stop offset=".2" stop-color="#ffe295"/>
+              <stop offset=".45" stop-color="#a46725"/>
+              <stop offset=".7" stop-color="#f3ce7d"/>
+              <stop offset="1" stop-color="#96551e"/>
+            </linearGradient>
+          </defs>
+          <path class="letter-ribbon-tail" d="M0 0 C21 7 18 40 51 45"/>
+          <path class="letter-ribbon-tail" transform="scale(-1 1)" d="M0 0 C17 11 23 45 46 40"/>
+          <path class="letter-ribbon-loop" d="M0 0 C24 -34 57 -44 55 -20 C54 -4 26 -12 0 0"/>
+          <path class="letter-ribbon-loop" transform="scale(-1 1)" d="M0 0 C19 -32 53 -40 52 -19 C51 -2 23 -11 0 0"/>
+          <rect class="letter-ribbon-center" x="-7" y="-9" width="14" height="18" rx="4"/>
+        </svg>
+      </div>
+      <span class="letter-seal">
+        <svg viewBox="0 0 48 48"><path d="M24 4L27 20 42 24 27 28 24 44 21 28 6 24 21 20Z"/><path d="M14 14L24 20 34 14 28 24 34 34 24 28 14 34 20 24Z" opacity=".6"/></svg>
       </span>
     </div>
-    <span class="letter-seal" aria-hidden="true">
-      <svg viewBox="0 0 48 48"><path d="M24 4L27 20 42 24 27 28 24 44 21 28 6 24 21 20Z"/><path d="M14 14L24 20 34 14 28 24 34 34 24 28 14 34 20 24Z" opacity=".6"/></svg>
-    </span>
     <div class="letter-flap" aria-hidden="true">
       <div class="letter-lining"></div>
     </div>
@@ -121,35 +131,49 @@ export function showLetter(
       .from(dialog, { opacity: 0, duration: .55 }, .08)
       .to(camera, { progress: motion.matches ? 0 : 1, duration: .78, onUpdate: update }, 0)
       .from(stage, { scale: .31, rotation: -5, yPercent: 5, opacity: 0, duration: .63, ease: 'power2.out' }, .24)
-      .to('.letter-ribbon-knot', { scale: .82, rotation: -8, y: 2, duration: .12 }, .88)
-      .to('.letter-ribbon-knot', { scale: 1.08, rotation: 13, y: -13, autoAlpha: 0, duration: .24 }, 1)
-      .to('.letter-seal', { scale: 1.08, rotation: -9, y: -12, autoAlpha: 0, duration: .24 }, 1)
+      .to('.letter-seal', { scale: 1.08, rotation: -9, y: -12, autoAlpha: 0, duration: .24 }, .84)
+      // Matching cubic segments let GSAP retrace the thread on a mid-pull close.
+      .addLabel('untie', .99)
+      .to('.letter-ribbon-loop', {
+        attr: { d: 'M0 0 C4 -6 7 -7 7 -4 C7 -2 4 -1 0 0' },
+        duration: .37, stagger: .11, ease: 'sine.inOut',
+      }, 'untie')
+      .to('.letter-ribbon-tail', {
+        attr: { d: 'M0 0 C44 23 102 38 160 40' },
+        duration: .37, stagger: .11, ease: 'sine.inOut',
+      }, 'untie')
+      .to('.letter-ribbon-loop, .letter-ribbon-center', { autoAlpha: 0, duration: .1 }, 'untie+=.44')
+      .to('.letter-ribbon-tail', {
+        attr: { d: 'M0 0 C54 0 120 0 196 0' }, duration: .24, stagger: .06, ease: 'power2.in',
+      }, 'untie+=.42')
       .to('.letter-ribbon-band--horizontal', {
-        xPercent: 112, rotation: -4, autoAlpha: 0, duration: .42, ease: 'power2.in',
-      }, 1.06)
+        xPercent: 112, rotation: -4, duration: .4, ease: 'power2.in',
+      }, 'untie+=.55')
       .to('.letter-ribbon-band--vertical', {
-        yPercent: -112, rotation: 3, autoAlpha: 0, duration: .46, ease: 'power2.in',
-      }, 1.1)
-      .set('.letter-ribbon', { visibility: 'hidden' }, 1.56)
-      .to('.letter-flap', { rotationX: 172, duration: .7, ease: 'sine.inOut' }, 1.42)
-      .set('.letter-flap', { zIndex: 0 }, 1.78)
-      .set('.letter-lining', { visibility: 'visible' }, 1.78)
-      .fromTo('.letter-sheet', { scale: .62, autoAlpha: 0 }, { autoAlpha: 1, duration: .16 }, 1.66)
-      .to('.letter-sheet', { scale: .71, yPercent: -18, rotation: -1.5, duration: .64 }, 1.81)
+        yPercent: -112, rotation: 3, duration: .4, ease: 'power2.in',
+      }, 'untie+=.6')
+      .to('.letter-ribbon', { autoAlpha: 0, duration: .18 }, 'untie+=.82')
+      .addLabel('flap', 'untie+=1')
+      .to('.letter-flap', { rotationX: 172, duration: .7, ease: 'sine.inOut' }, 'flap')
+      .set('.letter-flap', { zIndex: 0 }, 'flap+=.36')
+      .set('.letter-lining', { visibility: 'visible' }, 'flap+=.36')
+      .fromTo('.letter-sheet', { scale: .62, autoAlpha: 0 }, { autoAlpha: 1, duration: .16 }, 'flap+=.24')
+      .addLabel('extract', 'flap+=.39')
+      .to('.letter-sheet', { scale: .71, yPercent: -18, rotation: -1.5, duration: .64 }, 'extract')
       .to('.letter-envelope, .letter-flap, .letter-pocket', {
         yPercent: 92, autoAlpha: 0, duration: .66,
-      }, 2.04)
-      .to('.letter-sheet', { scale: 1, yPercent: 0, rotation: 0, duration: .83 }, 2.45)
+      }, 'extract+=.23')
+      .to('.letter-sheet', { scale: 1, yPercent: 0, rotation: 0, duration: .83 }, 'extract+=.64')
       .fromTo('.letter-folds', { maxWidth: '96dvh', maxHeight: '175vw' }, {
         maxWidth: '200dvh', maxHeight: '350vw', duration: .66,
-      }, 2.53)
-      .from('.letter-folds :first-child', { rotationX: -180, duration: .72, ease: 'sine.inOut' }, 2.37)
-      .from('.letter-folds :last-child', { rotationX: 180, duration: .67, ease: 'sine.inOut' }, 2.56)
-      .from(paper, { opacity: 0, duration: .24 }, 3.19)
-      .to('.letter-folds', { autoAlpha: 0, duration: .19 }, 3.32)
+      }, 'extract+=.72')
+      .from('.letter-folds :first-child', { rotationX: -180, duration: .72, ease: 'sine.inOut' }, 'extract+=.56')
+      .from('.letter-folds :last-child', { rotationX: 180, duration: .67, ease: 'sine.inOut' }, 'extract+=.75')
+      .from(paper, { opacity: 0, duration: .24 }, 'extract+=1.38')
+      .to('.letter-folds', { autoAlpha: 0, duration: .19 }, 'extract+=1.51')
       .from([...paper.children].filter(child => !child.hasAttribute('hidden')), {
         opacity: 0, y: 5, duration: .4, stagger: .065, ease: 'power2.out',
-      }, 3.3)
+      }, 'extract+=1.49')
     const { dismiss, reveal } = controlLetter(timeline, motion, signal, finish, () => {
       hideSkip()
       dialog.dataset.letterState = 'closing'

@@ -45,7 +45,7 @@
   perspective: 1450px;
   pointer-events: none;
 }
-.letter-envelope, .letter-flap, .letter-pocket {
+.letter-envelope, .letter-flap, .letter-pocket, .letter-ribbon {
   position: absolute;
   inset: 0;
   margin: auto;
@@ -59,12 +59,7 @@
   box-shadow: inset 0 8px 16px #642e1838, 0 2px #d3ad70, 0 4px #8b6746, 0 22px 44px #0007;
 }
 .letter-ribbon {
-  position: absolute;
-  inset: 0;
   z-index: 4;
-  margin: auto;
-  width: min(78%, 72dvh);
-  aspect-ratio: 1.54;
   pointer-events: none;
 }
 .letter-ribbon-band {
@@ -77,12 +72,12 @@
 }
 .letter-ribbon-band--horizontal {
   inset: 44% 0 auto;
-  height: clamp(8px, 1.3dvh, 11px);
+  height: clamp(5px, 2.77%, 8px);
   transform: translateY(-50%);
 }
 .letter-ribbon-band--vertical {
   inset: 0 auto 0 50%;
-  width: clamp(8px, 1.3dvh, 11px);
+  width: clamp(5px, 1.8%, 8px);
   transform: translateX(-50%);
   background:
     var(--grain),
@@ -91,54 +86,19 @@
 .letter-ribbon-knot {
   position: absolute;
   left: 50%;
-  top: 44%;
-  width: clamp(42px, 9%, 54px);
-  height: clamp(28px, 6%, 36px);
+  top: 50%;
+  width: 31%;
   transform: translate(-50%, -50%);
-  filter: drop-shadow(0 3px 3px #40131c80);
-}
-.letter-ribbon-loop, .letter-ribbon-tail, .letter-ribbon-center {
-  position: absolute;
-  display: block;
-  background:
-    var(--grain),
-    linear-gradient(145deg, #e1bb6c, #a96e29 66%, #6f431b);
-  box-shadow: inset 0 1px #fff0b699, inset 0 -1px #58361599;
-}
-.letter-ribbon-loop {
-  top: 1px;
-  width: 52%;
-  height: 42%;
-  border-radius: 56% 44% 48% 52%;
-}
-.letter-ribbon-loop--left {
-  left: -1%;
-  transform: rotate(25deg) skewX(-10deg);
-}
-.letter-ribbon-loop--right {
-  right: -1%;
-  transform: rotate(-25deg) skewX(10deg);
-}
-.letter-ribbon-tail {
-  top: 39%;
-  width: 58%;
-  height: 61%;
-  clip-path: polygon(0 0, 100% 0, 79% 100%, 51% 73%, 17% 100%);
-}
-.letter-ribbon-tail--left {
-  left: -7%;
-  transform: rotate(19deg);
-}
-.letter-ribbon-tail--right {
-  right: -7%;
-  transform: rotate(-19deg);
+  overflow: visible;
+  stroke: url(#letter-satin);
+  stroke-width: 7;
+  stroke-linecap: butt;
+  filter: drop-shadow(0 1px 1px #502a0db3);
 }
 .letter-ribbon-center {
-  inset: 18% 37% 21%;
-  z-index: 1;
-  border-radius: 3px;
-  background: linear-gradient(90deg, #996025, #e5c273 48%, #80501f);
-  box-shadow: inset 1px 0 #fff0b699, inset -1px 0 #5a351799, 0 1px 2px #3c241070;
+  fill: url(#letter-satin);
+  stroke: #87501e;
+  stroke-width: 1;
 }
 .letter-seal {
   position: absolute;
@@ -154,7 +114,7 @@
   background: radial-gradient(circle at 32% 18%, #db7161, #9d2f3c 58%, #661526);
   box-shadow: inset 1px 2px 3px #ffb09088, inset -2px -2px 3px #4b0d1c88, 0 3px 5px #3b131870;
 }
-.letter-seal svg { width: 62%; fill: #f6d38f; filter: drop-shadow(0 1px #5c1523) }
+.letter-seal svg { width: 62%; stroke: none; fill: #f6d38f; filter: drop-shadow(0 1px #5c1523) }
 .letter-flap {
   z-index: 3;
   transform-origin: 50% 0;

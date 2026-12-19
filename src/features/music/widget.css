@@ -28,7 +28,7 @@
 }
 @supports (backdrop-filter: blur(1px)) {
   .music-player {
-    background: linear-gradient(150deg,#32557561,#061326ac);
+    background: linear-gradient(150deg, #1b364fc4, #061326d1);
     backdrop-filter: blur(11px) saturate(128%);
   }
 }
