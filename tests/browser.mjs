@@ -208,6 +208,8 @@ test('Pages production build in Chromium', async context => {
     await page.getByLabel('播放进度').press('ArrowRight')
     assert.ok(await audio.evaluate(track => Math.abs(track.currentTime - .1) < .01))
     await button('收起播放器').click()
+    assert.ok(await page.locator('#music-controls').evaluate(node => node.inert))
+    await page.locator('#music-controls').waitFor({ state: 'hidden' })
     assert.equal(await page.isVisible('#music-controls'), false)
     await button('展开播放器').click()
     assert.equal(await audio.count(), 1)

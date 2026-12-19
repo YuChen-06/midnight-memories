@@ -1,4 +1,14 @@
-#music-controls { padding: 0 10px }
+#music-controls {
+  padding: 0 10px;
+  height: 88px;
+  overflow: clip;
+  opacity: 1;
+}
+.music-player #music-controls[inert] { height: 0; visibility: hidden; opacity: 0 }
+@media (prefers-reduced-motion: no-preference) {
+  #music-controls { transition: height .24s cubic-bezier(.22,1,.36,1), opacity .16s ease-out .06s }
+  #music-controls[inert] { transition: height .22s ease-in-out, opacity .12s ease-out, visibility 0s .22s }
+}
 .music-player__options {
   display: flex;
   align-items: center;
@@ -19,7 +29,7 @@
   flex: 1;
   margin: 0;
   appearance: none;
-  background: linear-gradient(to right, var(--gold) var(--fill), #c3dcf54d var(--fill)) center / 100% 3px no-repeat;
+  background: linear-gradient(to right, var(--gold) var(--fill), var(--track, #c3dcf599) var(--fill)) center / 100% 3px no-repeat;
   cursor: pointer;
 }
 .music-player input::-webkit-slider-thumb {
@@ -39,7 +49,10 @@
 }
 .music-player [data-action='volume'] { margin-right: auto; max-width: 110px }
 .music-player input:disabled { opacity: .45; cursor: default }
-.music-player input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+.music-player input:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px }
+@media (prefers-contrast: more) {
+  .music-player input { --track: #bbd7ed }
+}
 @media (forced-colors: active) {
   .music-player input { appearance: auto }
 }

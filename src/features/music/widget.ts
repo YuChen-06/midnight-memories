@@ -83,6 +83,7 @@ function movable(host: HTMLElement, root: HTMLElement, signal: AbortSignal) {
         }
       }
     }
+    root.style.setProperty('--edge-light', (18 + 64 * left / Math.max(1, maxX)) + '%')
     root.style.transform = `translate(${left}px, ${top}px)`
   }
 
@@ -102,8 +103,9 @@ function movable(host: HTMLElement, root: HTMLElement, signal: AbortSignal) {
     delete root.dataset.dragging
   }
 
-  function measure() {
-    finish()
+  function measure(entries: ResizeObserverEntry[] = []) {
+    // A drag can take over while the controls are still unfolding.
+    if (entries.some(entry => entry.target !== root)) finish()
     const bounds = host.getBoundingClientRect()
     const box = root.getBoundingClientRect()
     maxX = Math.max(0, bounds.width - box.width)
@@ -113,7 +115,8 @@ function movable(host: HTMLElement, root: HTMLElement, signal: AbortSignal) {
         rect.width + box.width + 12, rect.height + box.height + 12))
     edgesX = [0, ...reserved.flatMap(rect => [rect.left, rect.right]).filter(edge => edge >= 0 && edge <= maxX)]
     edgesY = [0, ...reserved.flatMap(rect => [rect.top, rect.bottom]).filter(edge => edge >= 0 && edge <= maxY)]
-    place(maxX * ratioX, maxY * ratioY)
+    if (drag) place(left, top)
+    else place(maxX * ratioX, maxY * ratioY)
   }
 
   root.addEventListener('pointerdown', event => {

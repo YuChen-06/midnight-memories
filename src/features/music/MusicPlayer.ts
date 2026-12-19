@@ -91,14 +91,14 @@ export function mountMusic(root: HTMLElement, config: MusicContent, mode: 'auto'
     loop.setAttribute('aria-pressed', String(audio.loop))
   }, { signal })
   function setCollapsed(collapsed: boolean) {
-    controls.hidden = collapsed
+    controls.inert = collapsed
     root.dataset.collapsed = String(collapsed)
     collapse.setAttribute('aria-expanded', String(!collapsed))
     collapse.title = collapsed ? '展开播放器' : '收起播放器'
     collapse.setAttribute('aria-label', collapse.title)
   }
   collapse.setAttribute('aria-controls', controls.id)
-  collapse.addEventListener('click', () => setCollapsed(!controls.hidden), { signal })
+  collapse.addEventListener('click', () => setCollapsed(!controls.inert), { signal })
   audio.addEventListener('play', syncPlay, { signal })
   audio.addEventListener('volumechange', syncVolume, { signal })
   audio.addEventListener('durationchange', syncTime, { signal })

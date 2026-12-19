@@ -86,18 +86,6 @@ h1 { font: 600 clamp(28px, 2.4vw, 43px)/1 var(--serif); letter-spacing: -.035em 
   border: 1px solid #ddeaff38;
   color: #fff8ea;
 }
-.tools, #hand-info, #instructions {
-  border: 1px solid #dfecff40;
-  background: linear-gradient(155deg,#203c57ec,#061326ed);
-  box-shadow: inset 0 1px #f3f9ff42, inset 0 -1px #01071d66, 0 6px 24px #02091840;
-  text-shadow: 0 1px 4px #020812;
-}
-@supports (backdrop-filter: blur(1px)) {
-  .tools, #hand-info, #instructions {
-    background: linear-gradient(150deg,#32557561,#061326ac);
-    backdrop-filter: blur(11px) saturate(128%);
-  }
-}
 .tools button { position: relative; border: none; background: none; backdrop-filter: none }
 .tools button:is(:hover,[aria-pressed=true]) { color: var(--gold); background: #f4d39618 }
 .tools svg { width: 18px; height: 18px }
@@ -226,8 +214,20 @@ dialog::backdrop { background: #010612a6 }
 dialog .close { position: absolute; top: 18px; right: 18px; z-index: 1 }
 h2 { margin: 14px 0 20px; font: 600 clamp(34px, 3.2vw, 58px)/1.04 var(--serif) }
 dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
-#instructions { width: 405px; color: inherit; border-radius: 22px; padding: 30px }
-#instructions h2 { line-height: 1.4; font-size: 22px; margin: 18px 0 }
+#instructions {
+  width: min(365px, calc(100vw - var(--left) - var(--right)));
+  margin: 0;
+  inset: calc(var(--top) + 64px) var(--right) auto auto;
+  max-height: calc(100dvh - var(--top) - var(--safe-bottom) - 78px);
+  color: inherit;
+  border-radius: 24px;
+  padding: 24px;
+}
+#instructions::backdrop { background: #01061247 }
+#instructions .close, #hand-info .close { backdrop-filter: none; background: transparent; border: none }
+#instructions img { position: absolute; top: 18px; width: 28px }
+#instructions .guide-copy { min-height: 0; padding: 3px }
+#instructions h2 { line-height: 1.4; font-size: 21px; margin: 0 40px 17px }
 #instructions p { font-size: 14px; color: #eef5ff }
 #instructions #logout { color: var(--gold); margin-top: 12px; min-height: 44px }
 #instructions[open] { display: flex; flex-direction: column }
@@ -388,7 +388,7 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
   dialog .close { top: 10px; right: 10px }
   #viewer[open], #instructions { padding: 20px }
   #viewer[open] { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); column-gap: 5% }
-  #instructions img { width: 32px }
+  #instructions img { width: 25px }
   h2 { font-size: clamp(28px, 8vw, 34px); margin: 8px 0 12px }
   dialog p { line-height: 1.6 }
   .paging { margin-top: 16px }
@@ -405,7 +405,7 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
 @media (max-height: 540px) {
   :root { --top: calc(var(--safe-top) + 10px); --bottom: calc(var(--safe-bottom) + 10px) }
   #instructions img { display: none }
-  #instructions h2 { margin-top: 0; padding-right: 40px }
+  #instructions h2 { margin-left: 3px }
   #viewer[open] { width: min(740px, 94vw); padding: 16px; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr) }
   #viewer article { padding-top: 42px }
   .paging { margin-top: 10px }
@@ -434,10 +434,6 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
     max-height: none;
   }
   .paging { justify-content: center; margin-top: auto; padding-top: 8px }
-}
-.economy :is(.tools, .music-player, #hand-info, #hand-preview) {
-  backdrop-filter: none;
-  background: #0b2038df;
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, *::backdrop { transition: none !important }

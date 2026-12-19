@@ -2,6 +2,7 @@ import '@fontsource/cormorant-garamond/latin-600.css'
 import '@fontsource/dm-sans/latin-500.css'
 import './styles/main.css'
 import { boot } from '#entry'
+import './styles/glass.css'
 
 const startup = document.querySelector<HTMLElement>('#startup-error')!
 function recoverPreload(event: Event) {

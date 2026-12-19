@@ -131,3 +131,10 @@ Documentation only. No external artwork or component source added for M8.1.
 
 - [Cloudflare secrets](https://developers.cloudflare.com/workers/configuration/secrets/), [versions](https://developers.cloudflare.com/workers/wrangler/commands/versions/), [rollback limits](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/), [rate-limit keys](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) and [Worker-first routing](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/).
 - [Playwright browser installation](https://playwright.dev/docs/browsers). Local release checks use the versions in the lockfile.
+
+### Control surfaces and motion
+
+Design references only. The local CSS and GSAP transitions use no imported designs or assets.
+
+- [Apple Materials](https://developer.apple.com/design/human-interface-guidelines/materials) and [Meet Liquid Glass](https://developer.apple.com/videos/play/wwdc2025/219/) informed the separation of controls from printed content. The web implementation uses a masked highlight and [backdrop-filter](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/backdrop-filter) with an opaque fallback.
+- [WAI-ARIA modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) informed keyboard dismissal and returning focus to the help button.

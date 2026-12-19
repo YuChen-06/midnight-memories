@@ -14,9 +14,10 @@ If the main site asks for six digits, enter your access code. The GitHub Pages m
 
 ## Explore
 
-- Drag to rotate and pinch or scroll to zoom. Select a gold symbol to open an album, then select it again to return.
+- Drag to rotate and pinch or scroll to zoom. Select a gold symbol to open an album, then tap an empty area to return.
 - Open a print, browse with **←** and **→**, and press **Esc** to close. Select the envelope to read the letter.
 - Use **Tab** and **Enter** to reach the album index for keyboard access or when WebGL is unavailable. The public demo attempts a quiet music start and keeps the player available when the browser requires a gesture.
+- Drag the track title or hold it on touchscreens to move the player. Use the arrow keys to nudge it and **Home** to reset. The chevron expands the controls. **Esc** closes help and returns focus to the question mark.
 - For optional hand control, choose the hand icon and **Enable Hand Control**. An open palm gently stirs the nearby starlight. Hand input does not select photos or operate controls, and camera images stay on your device.
 - When WebGL is unavailable, select a print or the envelope on the illustrated tree, or use the full index. If the app fails to load, choose **直接阅读** for a lightweight reader.
 - The public mirror may prepare hand assets when you focus the hand button or open its explanation. This never requests the camera. `getUserMedia` still runs only after **Enable Hand Control**.

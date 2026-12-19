@@ -258,8 +258,11 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     scene?.setModal(true)
     dialog.showModal()
     if (motion.matches || dialog === viewer) return
-    dialogMotion = gsap.timeline().fromTo(dialog, { opacity: 0, y: 14 }, {
-      opacity: 1, y: 0, duration: .38, ease: 'power2.out',
+    const trigger = element('#help').getBoundingClientRect()
+    const panel = dialog.getBoundingClientRect()
+    dialog.style.transformOrigin = `${trigger.left + trigger.width / 2 - panel.left}px ${trigger.top + trigger.height / 2 - panel.top}px`
+    dialogMotion = gsap.timeline().fromTo(dialog, { opacity: 0, scale: .94 }, {
+      opacity: 1, scale: 1, duration: .26, ease: 'power2.out',
     })
   }
   function cardTransform() {
@@ -330,12 +333,18 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     dialog.onclick = event => {
       if ((event.target as Element).closest('.close')) close(dialog)
     }
+    const backdrop = (event: PointerEvent) => {
+      if (event.target !== dialog) return false
+      if (dialog !== guide) return true
+      const box = dialog.getBoundingClientRect()
+      return event.clientX < box.left || event.clientX >= box.right || event.clientY < box.top || event.clientY >= box.bottom
+    }
     dialog.onpointerdown = event => {
       dialog.onpointerup = null
-      if (event.target !== dialog || !event.isPrimary || event.button !== 0) return
+      if (!backdrop(event) || !event.isPrimary || event.button !== 0) return
       dialog.onpointerup = end => {
         dialog.onpointerup = null
-        if (end.target === dialog && event.pointerId === end.pointerId &&
+        if (backdrop(end) && event.pointerId === end.pointerId &&
           Math.hypot(end.clientX - event.clientX, end.clientY - event.clientY) < 6) close(dialog)
       }
     }
@@ -343,6 +352,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   }
   element('#help').onclick = () => {
     if (letterSession) return
+    element('#help').focus({ preventScroll: true })
     navigation.help = true
     open(guide)
   }

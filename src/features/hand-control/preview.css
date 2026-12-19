@@ -6,18 +6,8 @@
   justify-items: center;
   max-width: min(210px, calc(100vw - var(--left) - var(--right)));
   padding: 0 8px;
-  border: 1px solid #dfecff40;
   border-radius: 16px;
   color: #fff8ea;
-  background: #09172ceb;
-  box-shadow: inset 0 1px #f3f9ff42, inset 0 -1px #01071d66, 0 6px 24px #02091840;
-  text-shadow: 0 1px 4px #020812;
-}
-@supports (backdrop-filter: blur(1px)) {
-  #hand-preview {
-    background: linear-gradient(150deg,#32557561,#061326ac);
-    backdrop-filter: blur(11px) saturate(128%);
-  }
 }
 #hand-preview:not([data-streaming]) button { display: none }
 #hand-status {
