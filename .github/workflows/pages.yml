@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,10 +33,11 @@ jobs:
 
       - name: Ensure conversion tools are available for synthetic tests
         run: |
-          if ! command -v ffmpeg || { ! command -v magick && ! convert -version 2>/dev/null | grep -q ImageMagick; }; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends imagemagick ffmpeg
-          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends imagemagick ffmpeg \
+            libmagickcore-7.q16-10-extra libheif-plugin-x265 libheif-plugin-libde265
+          magick -size 40x80 xc:red "$RUNNER_TEMP/probe.heic"
+          magick "$RUNNER_TEMP/probe.heic" "$RUNNER_TEMP/probe.webp"
 
       - name: Run tests
         run: npm test
