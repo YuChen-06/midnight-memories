@@ -1,12 +1,22 @@
 # Christmas Tree Memory deployment
 
-## Synthetic sites
+## Public demo and protected site
 
-Pages CI installs the locked dependencies, tests the code, checks the sample, builds Pages once and exercises the frozen subpath before uploading `dist/`. The mirror is public. The primary site gates only its own copy of the same synthetic content. The no-script reader is `read.html`, behind the same Worker check. Never upload Personal content.
+Pages CI installs the locked dependencies, tests the code, checks the sample, builds Pages once and exercises the frozen subpath before uploading `dist/`. Pages stays synthetic. Only the Primary Worker may serve an approved album. Its static reader and every media file require a session. Never upload a Personal build to either target.
+
+### Public tree
+
+Use Node 24, `npm ci`, then `npm run build:demo`. The tree and Pages both use relative asset URLs. Preview Pages under its repository prefix with `npm run build:pages` and `node --test tests/pages-built.mjs`. The two MP4s overlay procedural snow on the existing synthetic illustrations. The film uses generated tones. Neither clip uses a personal recording. The public score remains synthetic.
+
+The public Worker has its own explicit config and one existing Custom Domain. No default Wrangler config is provided. The legacy `deploy:demo` command is read-only. The public publisher never creates or changes triggers.
+
+1. Run `npm run deploy:tree -- check` and `npm run deploy:tree -- status`. Check the domain, single active version and absence of bindings other than public ASSETS. Record the current public ID for rollback.
+2. Run `npm run deploy:tree -- dry-run` to freeze the reviewed inventory. Run `npm run deploy:tree -- deploy STABLE` with the actual public ID. This stages a version first and checks the production mapping again before changing traffic. After an interruption, inspect status and pending versions before retrying.
+3. Verify the exact public entry, synthetic clips, missing-file responses and the unchanged protected gate. To recover the public site, verify that the recorded public ID belongs to this same service and has only public ASSETS or no bindings. Use `node_modules/.bin/wrangler versions deploy PUBLIC_PREVIOUS@100% -c wrangler.tree.jsonc`, then recheck status and HTTPS. This changes code only. Domain recovery is separate and must never redirect to a protected service.
 
 ### Primary runbook
 
-Primary can add one authorized MP3 to a temporary copy of the inspected assets. Keep the input and package outside the checkout. With FFmpeg installed, set local shell variables `SOURCE`, `TITLE` and `MM_PRIMARY_AUDIO` (a new absolute directory), export them, and prepare once.
+Primary can add one or two authorized MP3s and one explicitly approved content package to a temporary copy of the inspected assets. Keep every input and package outside the checkout. With FFmpeg installed, set local shell variables `SOURCE`, `TITLE` and `MM_PRIMARY_AUDIO` (a new absolute directory), export them, and prepare once.
 
 ```sh
 node --input-type=module -e "import { prepareTrack } from './deploy/primary-track.mjs'; const e = process.env; prepareTrack(e.SOURCE, e.TITLE, e.MM_PRIMARY_AUDIO)"
@@ -14,6 +24,14 @@ unset SOURCE TITLE
 ```
 
 Keep the same exported `MM_PRIMARY_AUDIO` for release tests, dry-run, upload and verification. Only the local Primary test and release tools read it. Upload requires that package or an explicit `MM_PRIMARY_SYNTHETIC=1` with no package. Neither belongs in Vite variables or Pages CI. Never publish a staged asset directory independently of the Worker.
+
+For a second authorized track, repeat preparation with its own source and title, targeting the new `next` subdirectory of the first package. Keep the parent directory as `MM_PRIMARY_AUDIO` throughout release. Both tracks are frozen independently and played in order.
+
+For reviewed personal content, set `MM_PRIMARY_CONTENT` to a separate directory containing only `content.json` and `media/`. The content validator rejects symlinks, original paths, unsupported fields, external media URLs, unreferenced files, unresolved `{{...}}` author placeholders and media over 25 MiB. The release freeze records a content digest and the staging step compares it again. `dist-personal/`, `private/`, the workbook and the source photo directory are invalid inputs. Pages and Demo inventory checks reject `primary-content` entirely.
+
+The client requests `content.json` only after `/api/session` succeeds. When the release has no configured package the site uses synthetic content. A configured package that is missing or malformed blocks the release. Runtime failures never substitute demo memories. The staged reader comes from the same approved manifest. Its session script clears the view on expiry or sign-out in another tab. The Worker serves single ranges for audio and video, streaming the requested portion if Assets returns 200.
+
+Keep the approved digest outside the package. Export that reviewed value as `MM_APPROVED_DIGEST` for both upload and deployment. Recheck changed media, crop, audio and text before replacing it. Install ffprobe to validate movie tracks. The frozen record covers content, audio, the reader generator, session code and Worker sources. Retain the matching assets with the version for recovery. The Worker continues to protect every asset with the existing six-digit session and no-store policy.
 
 1. Use Node 24, `npm ci`, and Playwright Chromium (or an explicit valid `PLAYWRIGHT_EXECUTABLE_PATH`). Run `npm run test:release` on a clean release commit. Preserve the output inventories. Set `NGINX_BINARY` for the optional isolated Unix socket test.
 2. Run `npm run deploy:primary` to read the mapping, live 100% version, pending IDs, endpoint switches and binding types. Compare the account and recent versions. Inspect account rate-limit namespaces before first use. Abort on ambiguity. The existing workers.dev and preview switches can remain enabled on migration. The script deliberately does not sync triggers. Non-production origins are rejected before asset access, including preview URLs.

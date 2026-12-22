@@ -187,7 +187,12 @@
 .letter-folds :last-child { transform-origin: top; z-index: 1; border-radius: 0 0 3px 3px }
 .letter-paper {
   --pine: #23453e;
-  --serif: 'Cormorant Garamond', 'Noto Serif SC', 'Songti SC', SimSun, Georgia, serif;
+  --serif: WenKai, 'Noto Serif CJK SC', 'Songti SC', SimSun, serif;
+  font-family: var(--serif);
+  font-variant-numeric: lining-nums proportional-nums;
+  font-feature-settings: normal;
+  font-size: clamp(17px, 1.36vw, 19px);
+  font-weight: 400;
   --brass: #78491f;
   --space: clamp(16px, 2.8dvh, 26px);
   position: relative;
@@ -200,7 +205,7 @@
   scrollbar-color: #a28766 transparent;
   color: #39332b;
   border-block: 16px solid transparent;
-  padding: clamp(8px, 4.6dvh - 16px, 28px) clamp(28px, 7vw, 64px);
+  padding: clamp(8px, 4.6dvh - 16px, 28px) clamp(26px, 7vw, 50px);
   background:
     var(--fiber), var(--grain),
     radial-gradient(ellipse at 42% 32%, #fffdf5, #fcf3e1 72%, #f1dfbf);
@@ -230,7 +235,7 @@
   align-items: center;
   justify-content: center;
   gap: 13px;
-  margin-top: 12px;
+  margin: 10px 0 1.8em;
   text-align: center;
 }
 .letter-kicker::before, .letter-kicker::after {
@@ -248,16 +253,22 @@
   text-shadow: 0 1px #fff;
   margin: 9px 0 var(--space);
 }
+#letter-title[hidden] { display: none }
 #letter p, .letter-paper dd {
   color: inherit;
-  font: 500 21px/1.42 var(--serif);
+  font: inherit;
+  line-height: 1.76;
   white-space: pre-wrap;
 }
 #letter #letter-greeting, #letter #letter-signature {
   color: var(--pine);
-  font: 500 29px/1.15 Caveat, var(--serif);
+  font: 400 1.12em/1.45 var(--serif);
 }
-#letter-body { margin-top: 8px; text-wrap: pretty }
+#letter #letter-signature { font-family: Caveat, var(--serif) }
+#letter-body { margin-top: .8em; text-wrap: pretty; line-break: strict }
+#letter-body .paragraph-gap { display: block; height: .8em; line-height: 0 }
+#letter-body .paragraph-gap.leading { height: 0 }
+#letter-body .date-unit { white-space: nowrap }
 .letter-paper dl {
   display: grid;
   gap: 7px;
@@ -275,12 +286,21 @@
   text-align: right;
   padding-right: 4%;
 }
+#letter .dated #letter-closing { margin-top: 1em; font-style: normal }
+#letter .dated #letter-signature {
+  margin-top: .12em;
+  color: var(--pine);
+  font-size: clamp(1.38em, 4vw, 1.72em);
+  line-height: 1.16;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 760px), (max-height: 540px) {
   #letter {
     --paper-top: calc(66px + var(--safe-top));
     --paper-bottom: calc(12px + var(--safe-bottom));
   }
-  #letter p, .letter-paper dd { font-size: 19px; line-height: 1.5 }
+  .letter-paper { font-size: 17.5px }
   .letter-paper dl div { grid-template-columns: 64px minmax(0, 1fr) }
   .letter-kicker { gap: 8px; letter-spacing: .14em }
   .letter-kicker::before, .letter-kicker::after { width: 18px }
@@ -292,4 +312,28 @@
 }
 @media (max-width: 340px) {
   .letter-paper dl div { grid-template-columns: minmax(0, 1fr); gap: 3px }
+}
+
+#letter .dated #letter-closing span {
+  font: 500 1.47em/1.15 Caveat, cursive;
+  color: var(--pine);
+  text-wrap: balance;
+}
+#letter[data-letter-state="open"] .letter-stage.more::after {
+  content: "⌄";
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  color: #78582e;
+  font-size: 16px;
+  pointer-events: none;
+}
+@media (min-width: 761px) and (min-height: 541px) {
+  .letter-stage:has(.dated) { width: min(680px, var(--dialog-width)) }
+  .letter-paper.dated { padding-block: 9px; font-size: clamp(18px, 2.28dvh, 19px) }
+  .dated .letter-winter svg { height: clamp(32px, 4.6dvh, 46px) }
+  .dated .letter-kicker { margin-block: .45em .8em }
+  #letter .dated #letter-body { margin-top: .55em; line-height: 1.7 }
+  #letter .dated .paragraph-gap:not(.leading) { height: .58em }
+  #letter .dated #letter-closing { margin-top: .65em }
 }

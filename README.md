@@ -1,10 +1,10 @@
 # Christmas Tree Memory
 
-**[Explore the tree](https://christmas.ychub.xyz/)** · [GitHub Pages mirror](https://yuchen-06.github.io/midnight-memories/) · [9-second tour](docs/screenshots/tour.mp4) · [简体中文](README.zh-CN.md)
+**[Explore the tree](https://tree.ychub.xyz/)** · [GitHub Pages mirror](https://yuchen-06.github.io/midnight-memories/) · [9-second tour](docs/screenshots/tour.mp4) · [简体中文](README.zh-CN.md)
 
-Follow the gold ribbon around a 3D Christmas tree to discover 50 illustrated memories in five albums.
+Turn a starlit 3D Christmas tree, open a hanging photo, or follow the gold ribbon to a sealed letter. The demo includes 50 synthetic prints across five albums and an illustrated reading mode for devices without WebGL.
 
-Enter your six-digit code on the main site. Music starts softly if your browser allows it. Sign out in Help or in the album index in reading mode. The GitHub Pages mirror opens directly. Both show the same synthetic illustrations and fictional stories.
+In **First Snow**, try print 3 for falling snow and print 6 for a short film with sound. Both animations were made for this demo.
 
 ![A star above a tree of blue lights, hanging prints and a sealed envelope by the lake](docs/screenshots/tree.webp)
 
@@ -20,7 +20,12 @@ Enter your six-digit code on the main site. Music starts softly if your browser 
 - Drag the track title or the minimized note to move the player. Minimizing preserves playback. Tap the note to reopen it. Use the arrow keys to nudge it and **Home** to reset. The chevron expands the controls. **Esc** closes help and returns focus to the question mark.
 - For optional hand control, choose the hand icon and **Enable Hand Control**. An open palm gently stirs the nearby starlight. Hand input does not select photos or operate controls, and camera images stay on your device. Folding the preview keeps the camera active. Tap the hand icon again to stop it.
 - When WebGL is unavailable, select a print or the envelope on the illustrated tree, or use the full index. If the app fails to load, choose **直接阅读** for a lightweight reader.
+- A detail view flies in with its thumbnail and hands off to the highest-quality sanitized image without changing the established frame. Notes appear below the album name, and empty notes stay empty.
 - The public mirror may prepare hand assets when you focus the hand button or open its explanation. This never requests the camera. `getUserMedia` still runs only after **Enable Hand Control**.
+
+## Run locally
+
+Use Node.js 24. Run `npm ci` and `npm run dev -- --mode demo` for the synthetic tree. To make your own album, start with `private.example` and the [author guide](deploy/README.md).
 
 ## Credits
 

@@ -99,13 +99,28 @@ export function createCollection(
       const start = -distance / origin.z
       const phase = MathUtils.clamp(progress.value * 1.36 - .36 * index / Math.max(1, cards.length - 1), 0, 1)
       const move = MathUtils.smootherstep(phase, 0, 1)
-      const width = step * distance * .87 * MathUtils.smoothstep(phase, 0, .8) * frame.userData.zoom
+      const aspect = frame.userData.aspectRatio || frame.userData.memory?.aspectRatio || 1 / 1.17
+      const rowStart = row * columns
+      const rowEnd = Math.min(cards.length, rowStart + columns)
+      const rowCards = cards.slice(rowStart, rowEnd)
+      const aspectSum = rowCards.reduce((sum, card) => sum + MathUtils.clamp(
+        card.userData.aspectRatio || card.userData.memory?.aspectRatio || 1 / 1.17, .55, 2.15), 0)
+      const unit = Math.min(step * .82, step * rowCards.length / Math.max(1, aspectSum) * .82)
+      let cursor = -aspectSum * unit / 2
+      for (const card of rowCards) {
+        if (card === frame) break
+        cursor += unit * MathUtils.clamp(card.userData.aspectRatio || card.userData.memory?.aspectRatio || 1 / 1.17, .55, 2.15)
+      }
+      const cardAspect = MathUtils.clamp(aspect, .55, 2.15)
+      const width = unit * cardAspect * distance * MathUtils.smoothstep(phase, 0, .8) * frame.userData.zoom
+      const height = unit * distance * MathUtils.smoothstep(phase, 0, .8) * frame.userData.zoom
+      const finalX = (cursor + unit * cardAspect / 2) * distance
       frame.position.set(
-        MathUtils.lerp(origin.x * start, step * offset * distance, move),
+        MathUtils.lerp(origin.x * start, finalX, move),
         MathUtils.lerp(origin.y * start, span * distance * (ratio ** 2 * arcHeight + .5 - center), move),
         -distance,
       )
-      frame.scale.set(width, width * 1.17, width)
+      frame.scale.set(width, height, width)
       frame.rotation.set(0, -ratio * .28, MathUtils.lerp(-.48, ratio * .1, move))
     }
     arc.updateWorldMatrix(true, true)

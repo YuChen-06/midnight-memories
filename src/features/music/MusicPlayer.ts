@@ -45,7 +45,11 @@ export function mountMusic(root: HTMLElement, config: MusicContent, mode: 'auto'
   const player = playback(audio, config, message => {
     status.textContent = message
     syncPlay()
-  })
+  }, title => { root.querySelector<HTMLElement>('[data-role="title"]')!.textContent = title })
+  if (config.next) {
+    loop.title = '列表循环'
+    loop.setAttribute('aria-label', loop.title)
+  }
   const { signal } = player
   play.disabled = !config.src?.trim()
 
@@ -85,10 +89,10 @@ export function mountMusic(root: HTMLElement, config: MusicContent, mode: 'auto'
     audio.currentTime = progress.valueAsNumber
     syncTime()
   }, { signal })
-  loop.setAttribute('aria-pressed', String(audio.loop))
+  loop.setAttribute('aria-pressed', String(player.loop))
   loop.addEventListener('click', () => {
-    audio.loop = !audio.loop
-    loop.setAttribute('aria-pressed', String(audio.loop))
+    player.toggleLoop()
+    loop.setAttribute('aria-pressed', String(player.loop))
   }, { signal })
   function show(view: 'expanded' | 'capsule' | 'note') {
     const collapsed = view !== 'expanded'

@@ -12,6 +12,7 @@ export interface LetterContent {
 export interface MusicContent {
   enabled: boolean
   src?: string
+  next?: { src: string; title: string }
   title: string
   loop?: boolean
   volume?: number

@@ -5,8 +5,10 @@ import type { Manifest, MemoryGroup } from '../content/manifest'
 import type { ExperienceConfig } from '../content/experience'
 import { iconPath } from '../content/icons'
 import { createScene, type PhotoFocus } from './SceneManager'
+import { recentPhotos } from './RecentPhotos'
 import { Navigation } from './Navigation'
 import { playIntro } from './Intro'
+import { prepareLiveAutoplay } from '../features/live-photo/autoplay'
 import { mountHandControl } from '../features/hand-control/toggle'
 
 function element<Type extends HTMLElement = HTMLElement>(selector: string) {
@@ -34,7 +36,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   document.documentElement.style.setProperty('--gold', author.accent)
   document.title = element('.brand h1').textContent = author.title
   element('#letter-hint').hidden = !experience.letter.enabled
-  element('#letter-hint').textContent = author.copy.letterHint + '。点信封' + author.copy.letterAction + '。'
+  element('#letter-hint').textContent = '点信封' + author.copy.letterAction
   const tip = element('#tip')
   function hint(text?: string, x = 0, y = 0) {
     tip.hidden = !text
@@ -50,13 +52,21 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
       hint(text, box.left + box.width / 2, box.top - 8)
     }
     button.onpointerenter = e => { if (e.pointerType !== 'touch') show() }
+    button.onpointerdown = e => { if (e.pointerType === 'touch') show() }
+    button.onpointerup = button.onpointercancel = () => hint()
     button.onfocus = () => { if (button.matches(':focus-visible')) show() }
     button.onblur = button.onpointerleave = () => hint()
   }
   const fallback = element('#fallback')
-  const image = element<HTMLImageElement>('#photo')
+  let mounted = element<HTMLImageElement>('#photo')
+  const recent = import.meta.env.MODE === 'primary'
+    ? recentPhotos(((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) <= 4) : undefined
+  if (recent) document.addEventListener('visibilitychange', recent.expire)
+  let leftAt: number | undefined
   const full = element<HTMLButtonElement>('#full')
   let media: AbortController | undefined
+  let live: AbortController | undefined
+  let cancelAutoplay: (() => void) | undefined
   const pause = element('#motion')
   const fullscreen = element('#fullscreen')
   const canvas = element<HTMLCanvasElement>('canvas')
@@ -118,6 +128,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   })
   let disposeHands = scene && !experience.privateBuild ? mountHandControl(scene.action) : undefined
   function enterReading(state: 'lost' | 'reading') {
+    cancelAutoplay?.()
     rendered = false
     main.dataset.firstFrame = 'false'
     main.dataset.sceneState = state
@@ -206,6 +217,10 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     const button = document.createElement('button')
     setIcon(button, group.icon)
     button.append(group.title)
+    if (group.hoverLabel) {
+      hintFor(button, group.hoverLabel)
+      button.setAttribute('aria-description', group.hoverLabel)
+    }
     button.setAttribute('aria-pressed', 'false')
     button.onclick = () => {
       dismissIndex()
@@ -221,7 +236,8 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     const group = manifest.groups[index]
     button.hidden = !group
     if (!group) return
-    hintFor(button, group.title)
+    hintFor(button, group.hoverLabel ?? group.title)
+    if (group.hoverLabel) button.setAttribute('aria-description', group.hoverLabel)
     button.setAttribute('aria-label', `打开${group.title}相册`)
     button.onclick = () => {
       button.focus()
@@ -258,19 +274,20 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     if (!fallback.hidden && navigation.group) openMemory(0)
   }
 
-  function showPage(direction?: number) {
+  function showPage(direction?: number, instant = false) {
     if (direction && !navigation.turnPage(direction)) return
     const { group, photos, page, pageSize } = navigation
-    scene?.showGroup(group, group ? navigation.pagePhotos : [])
+    scene?.showGroup(group, group ? navigation.pagePhotos : [], instant)
     if (!group) return
     const total = Math.ceil(photos.length / pageSize)
-    const label = total > 1 ? ` · ${page + 1} / ${total}` : ''
-    element('#group-title').textContent = `${group.title} · ${photos.length} 张${label}`
+    const label = document.createElement('span')
+    label.textContent = `共 ${photos.length} 张` + (total > 1 ? ` · 第 ${page + 1}/${total} 页` : '')
+    element('#group-title').replaceChildren(group.title, label)
     const previous = element('#page-prev')
     const next = element('#page-next')
     const focused = document.activeElement
     previous.hidden = page === 0
-    next.hidden = page + 1 === total
+    next.hidden = page + 1 >= total
     if ((focused === previous && previous.hidden) || (focused === next && next.hidden)) element('#open').focus()
   }
   element('#back').onclick = () => select()
@@ -328,6 +345,8 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     }
     if (motion.matches) return finish()
     if (dialog === viewer) {
+      leftAt = performance.now()
+      live?.abort()
       viewer.dataset.viewerState = 'closing'
       viewerMotion?.kill()
       const start = Object.fromEntries(['x', 'y', 'scale', 'rotation', 'opacity'].map(key =>
@@ -385,24 +404,42 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   function openMemory(index: number) {
     if (viewer.dataset.viewerState === 'closing') return
     const direction = index < (navigation.photo ?? 0) ? -1 : 1
+    const previousPage = navigation.page
     const memory = navigation.openPhoto(index)
     if (!memory) return
     const firstOpen = !viewer.open
     photoFocus?.release()
+    if (previousPage !== navigation.page && scene) showPage(undefined, true)
     photoFocus = scene?.focusPhoto(memory)
     if (firstOpen || motion.matches) focusProgress.value = 0
     else photoFocus?.update(focusProgress.value)
     media?.abort()
+    leftAt = undefined
+    const cached = recent?.take(memory.image)
+    const image = cached ?? new Image()
+    if (!cached) image.crossOrigin = 'anonymous'
+    image.id = 'photo'
+    mounted.replaceWith(image)
+    mounted = image
+    let decoded = !!cached
     media = new AbortController()
     const { signal } = media
+    const playback = live = new AbortController()
+    signal.addEventListener('abort', () => playback.abort(), { once: true })
+    const primary = import.meta.env.MODE === 'primary'
+    const autoplay = primary && memory.type === 'live-photo' ? prepareLiveAutoplay(playback.signal, () =>
+      main.dataset.sceneState === 'interactive' && !motion.matches && !paused &&
+      navigation.photos[navigation.photo!] === memory) : undefined
+    cancelAutoplay = autoplay?.cancel
     const still = memory.type === 'live-photo' ? memory.photoSrc : memory.image
-    const variants = [...new Set([memory.medium ?? still, still, memory.image])]
+    const variants = [...new Set([memory.image, memory.medium ?? still])]
     const original = memory.image
-    full.hidden = variants[0] === original
-    full.onclick = () => {
-      full.hidden = true
-      variants.splice(0, variants.length, original, image.src)
-      loadVariant()
+    full.hidden = true
+    full.onclick = null
+    function offerRetry() {
+      full.hidden = false
+      full.textContent = '重试高清'
+      full.onclick = () => openMemory(index)
     }
     function loadVariant() {
       const source = variants.shift()
@@ -410,58 +447,113 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
         image.src = source
         if (source === original) full.hidden = true
       } else {
-        image.hidden = full.hidden = true
-        thumbnail?.remove()
+        autoplay?.cancel()
+        image.hidden = true
+        offerRetry()
+        if (thumbnail) return
         element('#unavailable').hidden = false
       }
     }
     image.hidden = false
-    const thumbnail = photoFocus?.thumbnail
+    const thumbnail = cached ? undefined : photoFocus?.thumbnail ?? scene?.preview(memory)
+    // The protected manifest is the single source of truth for the frame. Set it
+    // before any image or video can decode, so a high-quality handoff never
+    // resizes the dialog or the flight target.
+    const manifestRatio = memory.aspectRatio && Number.isFinite(memory.aspectRatio)
+      ? memory.aspectRatio : 1
+    print.style.setProperty('--media-ratio', String(manifestRatio))
     if (thumbnail) {
       thumbnail.alt = ''
       print.prepend(thumbnail)
+      if (thumbnail.complete && thumbnail.naturalWidth) autoplay?.stillVisible()
       image.style.opacity = '0'
     }
     element('#unavailable').hidden = true
     image.onerror = loadVariant
     image.onload = () => {
-      if (!thumbnail || signal.aborted) return
+      if (signal.aborted) return
       image.onload = null
       const reveal = () => {
+        if (signal.aborted) return
+        if (image.getAttribute('src') !== original) offerRetry()
         image.style.opacity = '1'
-        thumbnail.remove()
+        thumbnail?.remove()
+        if (!image.hidden && image.naturalWidth) autoplay?.stillVisible()
       }
-      if (motion.matches) reveal()
-      else gsap.to(image, { opacity: 1, duration: .22, onComplete: reveal })
+      const handoff = async () => {
+        try {
+          await image.decode()
+          decoded = image.getAttribute('src') === original
+        } catch { /* a loaded frame remains a valid fallback */ }
+        // The print is already moving. Swap both layers in the same frame.
+        reveal()
+      }
+      void handoff()
     }
-    loadVariant()
+    if (cached) autoplay?.stillVisible()
+    else loadVariant()
     signal.addEventListener('abort', () => {
       full.onclick = image.onerror = image.onload = null
       thumbnail?.remove()
-      gsap.killTweensOf(image)
       image.style.removeProperty('opacity')
-      image.removeAttribute('src')
+      if (recent && decoded) {
+        mounted = new Image()
+        mounted.id = 'photo'
+        image.replaceWith(mounted)
+        recent.keep(original, image, leftAt)
+      } else image.removeAttribute('src')
+      print.style.removeProperty('--media-ratio')
     }, { once: true })
     if (memory.type !== 'image') {
       import('../features/live-photo/LivePhotoPlayer').then(({ mountLivePhoto }) => {
-        if (!signal.aborted) signal.addEventListener('abort', mountLivePhoto(element('#live'), memory), { once: true })
+        if (playback.signal.aborted) return
+        const dispose = mountLivePhoto(element('#live'), memory, { primary, autoplay, videoControls: import.meta.env.MODE === 'demo' || import.meta.env.MODE === 'pages' })
+        playback.signal.addEventListener('abort', dispose, { once: true })
       }).catch(() => {
-        if (!signal.aborted) image.alt = `${memory.title} (motion unavailable)`
+        if (!signal.aborted) image.alt = `${memory.title || '照片'} (motion unavailable)`
       })
     }
-    image.alt = memory.title
-    element('#title').textContent = memory.title
-    element('#note').textContent = memory.note
+    const group = manifest.groups.find(item => item.id === memory.groupId)
+    image.alt = memory.title || group?.title || '照片'
+    const groupLabel = element('#viewer-group')
+    groupLabel.replaceChildren()
+    if (group) {
+      setIcon(groupLabel, group.icon)
+      groupLabel.append(group.title)
+    }
+    groupLabel.hidden = !group?.title
+    const title = element('#title')
+    title.textContent = memory.title
+    title.hidden = !memory.title.trim()
+    const note = element('#note')
+    note.textContent = memory.note
+    note.hidden = !memory.note.trim()
+    note.classList.toggle('short', !note.hidden && Array.from(memory.note).length <= 10)
+    // Keep the optional handwriting font off the Live startup network path.
+    note.classList.toggle('ink', document.fonts.check('24px WenKai'))
+    if (autoplay?.preparation && !note.classList.contains('ink')) {
+      element('#live').addEventListener('ended', () => note.classList.add('ink'), { capture: true, once: true, signal })
+    }
     viewerCopy.scrollTop = 0
     const date = element<HTMLTimeElement>('time')
-    date.dateTime = memory.date
-    date.textContent = new Date(memory.date).toLocaleDateString(author.language, { dateStyle: 'long', timeZone: 'UTC' })
+    if (memory.date) {
+      date.hidden = false
+      date.dateTime = memory.date
+      date.textContent = new Date(memory.date).toLocaleDateString(author.language, { dateStyle: 'long', timeZone: 'UTC' })
+    } else {
+      date.hidden = true
+      date.removeAttribute('datetime')
+      date.textContent = ''
+    }
     element('#count').textContent = `${navigation.photo! + 1} / ${navigation.photos.length}`
     if (firstOpen) open(viewer)
     viewerMotion?.kill()
     const finish = () => {
+      if (signal.aborted) return
       viewer.dataset.viewerState = 'open'
       viewerCopy.dataset.entered = 'true'
+      if (!autoplay?.preparation) note.classList.add('ink')
+      autoplay?.animationFinished()
     }
     if (motion.matches) return finish()
     viewer.dataset.viewerState = firstOpen ? 'opening' : 'switching'
@@ -473,14 +565,14 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
         duration: firstOpen ? .55 : .32, ease: 'power2.inOut',
       }, 0)
       .to(focusProgress, { value: 1, duration: firstOpen ? .45 : .1, onUpdate: () => photoFocus?.update(focusProgress.value) }, 0)
-      .fromTo(viewerCopy, { opacity: 0, y: 12 }, {
-        opacity: 1, y: 0, duration: .24, ease: 'power2.out',
+      .fromTo(viewerCopy, { opacity: 0, y: 5 }, {
+        opacity: 1, y: 0, duration: .19, ease: 'power2.out',
       }, firstOpen ? .27 : .1)
   }
   element('#previous').onclick = () => openMemory(navigation.photo! - 1)
   element('#next').onclick = () => openMemory(navigation.photo! + 1)
   function key(event: KeyboardEvent) {
-    if (letterSession || indexPanel.matches(':popover-open')) return
+    if (letterSession || indexPanel.matches(':popover-open') || event.target instanceof HTMLInputElement) return
     if (navigation.state === 'memory-detail') {
       if (event.key === 'ArrowLeft') openMemory(navigation.photo! - 1)
       if (event.key === 'ArrowRight') openMemory(navigation.photo! + 1)
@@ -488,6 +580,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   }
   function setMotion(stop: boolean) {
     paused = stop
+    if (stop) cancelAutoplay?.()
     if (motion.matches) {
       finishIntro?.()
       dialogMotion?.progress(dialogMotion.reversed() ? 0 : 1)
@@ -522,6 +615,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     letterSession?.abort()
     disposeHands?.()
     fallback.querySelectorAll<HTMLButtonElement>('[data-fallback-group], [data-fallback-letter]').forEach(button => {
+      button.onpointerdown = button.onpointerup = button.onpointercancel = null
       button.onclick = button.onpointerenter = button.onpointerleave = button.onfocus = button.onblur = null
     })
     invitation.onclick = null
@@ -531,7 +625,10 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     viewerMotion?.kill()
     photoFocus?.release()
     photoFocus = undefined
-    gsap.killTweensOf(image)
+    if (recent) {
+      document.removeEventListener('visibilitychange', recent.expire)
+      recent.clear()
+    }
     viewer.close()
     guide.close()
     dismissIndex()

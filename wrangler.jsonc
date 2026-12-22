@@ -1,9 +1,0 @@
-{
-  "name": "christmas-tree-memory-demo",
-  "compatibility_date": "2026-12-01",
-  "previews": {},
-  "workers_dev": true,
-  "assets": {
-    "directory": "./dist-demo"
-  }
-}

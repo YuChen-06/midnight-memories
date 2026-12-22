@@ -55,7 +55,7 @@ function fixture(t) {
   const bindings = ['assets', 'ratelimit', 'secret_text', 'secret_text'].map((type, i) =>
     ({ type, name: ['ASSETS', 'PIN_LIMITER', 'PRIMARY_PIN', 'SESSION_SECRET'][i] }))
   const io = {
-    inspect: () => ({ digest: state.digest, sources: state.sources }),
+    inspect: () => ({ digest: state.digest, sources: state.sources, content: state.content ?? null }),
     pin: async () => { state.prompts++; return pin },
     run(account, ...args) {
       state.calls.push(args)
@@ -171,4 +171,22 @@ test('staging cleans up secrets, pins the stable version and permits only mainte
   await cli('rollback', maintenance)
   assert.equal(state.active, maintenance)
   assert.doesNotMatch(JSON.stringify(state.calls), /private-token|private-cookie|012345/)
+})
+
+test('upload and traffic switch both require approval for this exact frozen content', async t => {
+  const { state, cli } = fixture(t)
+  state.content = { digest: 'approved-media-v2' }
+  mkdirSync('.wrangler')
+  writeFileSync('.wrangler/primary-freeze.json', JSON.stringify({
+    digest: state.digest, sources: state.sources, content: state.content,
+  }))
+  const previous = process.env.MM_APPROVED_DIGEST
+  t.after(() => {
+    if (previous === undefined) delete process.env.MM_APPROVED_DIGEST
+    else process.env.MM_APPROVED_DIGEST = previous
+  })
+  process.env.MM_APPROVED_DIGEST = 'approved-media-v1'
+  await assert.rejects(cli('upload'), /approval missing/)
+  await assert.rejects(cli('deploy', candidate, maintenance), /approval missing/)
+  assert.equal(state.calls.length, 0)
 })

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { PerspectiveCamera, Vector3 } from 'three'
+import { PerspectiveCamera, Vector3, Vector2, Raycaster } from 'three'
 import { createRibbon, RibbonFrame, RibbonStyleRegistry } from '../src/scene/ribbon/ribbon.ts'
 import { createOrnaments } from '../src/scene/ornaments/ornaments.ts'
 import { createLetterOrnament } from '../src/scene/ornaments/LetterOrnament.ts'
@@ -180,8 +180,8 @@ test('hanging paper follows the decoded aspect without moving the clasp or resiz
     const print = frame.children[0]
     const width = print.scale.x * frame.scale.x
     assert.ok(Math.abs(width / (print.scale.y * frame.scale.y) - ratio) < 1e-8)
-    assert.ok(Math.abs((frame.scale.x - width) / width / 2 - .025) < 1e-8)
-    assert.ok(Math.abs((.5 + print.position.y - print.scale.y / 2) * frame.scale.y / width - .06) < 1e-8)
+    assert.ok(Math.abs((frame.scale.x - width) / width / 2 - .01) < 1e-8)
+    assert.ok(Math.abs(print.position.y) < 1e-8)
     assert.equal(frame.position.y + frame.scale.y / 2, 0)
   }
   ornaments.dispose()
@@ -225,6 +225,38 @@ test('default tree keeps every pick target clear and cords on the rendered strip
         assert.ok(box[0] > other[2] || box[2] < other[0] || box[1] > other[3] || box[3] < other[1])
       }
       boxes.push(box)
+    }
+  }
+  ornaments.dispose()
+  ribbon.dispose()
+})
+
+test('a full tree leaves both sides and seal of the envelope clickable while turning', context => {
+  mockCanvas(context)
+  const ribbon = createRibbon()
+  const groups = Array.from({ length: 12 }, () => ({ icon: 'snow' }))
+  const memories = groups.map((_, i) => ({
+    id: String(i), featured: true, thumbnail: i + '.webp', aspectRatio: i % 2 ? .75 : 1.4,
+  }))
+  const ornaments = createOrnaments({ groups, memories }, ribbon.path)
+  const letter = createLetterOrnament(ribbon.path)
+  const camera = new PerspectiveCamera(36, 1.6, .1, 65)
+  const targets = [...ornaments.hits, letter.hit]
+  const ray = new Raycaster()
+  for (const angle of [0, -.17, .17, -.35, .35]) {
+    camera.position.set(15.2 * Math.sin(angle), .48, 15.2 * Math.cos(angle))
+    camera.lookAt(0, -.71, 0)
+    camera.updateMatrixWorld()
+    run(ribbon, 'high', 12)
+    ornaments.update(camera, 1, undefined, undefined, false, .016)
+    letter.update(camera, 1, false, 1)
+    for (const target of targets) target.updateWorldMatrix(true, true)
+    for (const x of [-.46, 0, .46]) for (const y of [-.28, 0, .28]) {
+      const p = letter.hit.localToWorld(new Vector3(x, y, 0)).project(camera)
+      ray.setFromCamera(new Vector2(p.x, p.y), camera)
+      const hits = ray.intersectObjects(targets, false)
+      const badge = hits.find(hit => hit.object.userData.group && Math.hypot(hit.uv.x - .5, hit.uv.y - .5) < .4)
+      assert.ok(!badge && hits.find(hit => !hit.object.userData.group)?.object === letter.hit)
     }
   }
   ornaments.dispose()

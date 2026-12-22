@@ -123,6 +123,7 @@ export default defineConfig(({ mode, command, isPreview }) => {
           'node_modules/@fontsource/cormorant-garamond/LICENSE',
           'node_modules/@fontsource/dm-sans/LICENSE',
           'src/features/letter/Caveat-OFL.txt',
+          'src/styles/WenKai-OFL.txt',
         ].map(file => readFileSync(file, 'utf8'))
         writeFileSync(join(output.dir, 'font-licenses.txt'), notices.join('\n\n'))
         copyFileSync('node_modules/three/LICENSE', join(output.dir, 'three-license.txt'))

@@ -4,6 +4,9 @@ cd "$(dirname "$0")/.."
 source deploy/scripts/vps-common.sh
 : "${PERSONAL_HOSTNAME:?Confirm the existing personal Worker hostname first}"
 validate_hostname "$PERSONAL_HOSTNAME"
+case "${PERSONAL_HOSTNAME,,}" in
+  tree.ychub.xyz|christmas.ychub.xyz) echo 'Reserved host' >&2; exit 1 ;;
+esac
 personal_digest dist-personal >/dev/null
 test ! -L dist-personal
 test -s dist-personal/index.html

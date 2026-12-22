@@ -1,3 +1,4 @@
+import { hangingPrints } from '../content/manifest.ts'
 import type { Manifest, Memory, MemoryGroup } from '../content/manifest'
 
 export class Navigation {
@@ -14,7 +15,7 @@ export class Navigation {
 
   constructor(manifest: Manifest) {
     this.manifest = manifest
-    this.featured = this.photos = manifest.memories.filter(memory => memory.featured)
+    this.featured = this.photos = hangingPrints(manifest)
   }
 
   get state() {
@@ -51,8 +52,15 @@ export class Navigation {
   }
 
   openPhoto(index: number) {
-    if (this.letter) return
-    this.photo = (index + this.photos.length) % this.photos.length
+    if (this.letter || !this.photos.length) return
+    if (!this.group && this.photo === undefined && this.manifest.treeSlots) {
+      const selected = this.featured[index]
+      if (!selected) return
+      this.photos = this.manifest.memories.filter(memory => memory.groupId === selected.groupId)
+      index = this.photos.indexOf(selected)
+    }
+    this.photo = (index % this.photos.length + this.photos.length) % this.photos.length
+    if (this.group) this.page = Math.floor(this.photo / this.pageSize)
     return this.photos[this.photo]
   }
 
@@ -64,7 +72,10 @@ export class Navigation {
 
   back() {
     if (this.letter) this.letter = false
-    else if (this.photo !== undefined) this.photo = undefined
+    else if (this.photo !== undefined) {
+      this.photo = undefined
+      if (!this.group) this.photos = this.featured
+    }
     else if (this.help) this.help = false
     else if (this.group) {
       this.group = undefined

@@ -25,6 +25,18 @@ test('frozen Pages subpath supports touch, keyboard and independent reading', as
     await page.goto(url)
     await page.waitForSelector('main[data-scene-state="reading"] #fallback-tree')
     assert.equal(await page.locator('#code, #hand:visible').count(), 0)
+    await page.tap('[data-fallback-group="0"]')
+    for (let index = 2; index <= 6; index++) {
+      await page.tap('#next')
+      if (index !== 3 && index !== 6) continue
+      const clip = page.locator('#live video')
+      await clip.waitFor({ state: 'attached' })
+      assert.equal(await clip.getAttribute('src'), null)
+      await page.tap('#live button:first-of-type')
+      await page.waitForFunction(() => document.querySelector('#live video')?.currentTime > 0)
+      assert.equal(new URL(await clip.evaluate(v => v.currentSrc)).pathname, `/midnight-memories/demo/0${index}.mp4`)
+    }
+    await page.tap('#viewer .close')
     await page.tap('[data-fallback-group="1"]')
     await page.waitForSelector('#viewer[open]')
     assert.equal(await page.textContent('#title'), 'Rosewater')
@@ -34,7 +46,7 @@ test('frozen Pages subpath supports touch, keyboard and independent reading', as
     await page.locator('[data-fallback-group="1"]').press('Enter')
     await page.waitForSelector('#viewer[open]')
     await page.keyboard.press('Escape')
-    assert.equal(await page.getAttribute('[data-fallback-letter]', 'aria-label'), '拆开这封信')
+    assert.equal(await page.getAttribute('[data-fallback-letter]', 'aria-label'), '打开信')
     await page.tap('[data-fallback-letter]')
     await page.waitForSelector('#letter[data-letter-state=open]')
     assert.match(await page.textContent('#letter-body'), /winter world/)

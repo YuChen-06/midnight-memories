@@ -34,7 +34,7 @@
       <footer>
         <div id="index" popover>
           <nav aria-label="相册索引"></nav>
-          <button id="invitation" hidden><span data-icon="letter"></span>拆开这封信</button>
+          <button id="invitation" hidden><span data-icon="letter"></span>打开信</button>
         </div>
         <section id="collection" hidden aria-label="当前相册">
           <button id="back" aria-label="回到树前"><span data-icon="back"></span><span class="label">回到树前</span></button>
@@ -105,12 +105,12 @@
           </svg>
           <button class="fallback-hotspot" data-fallback-group="0" aria-label="打开相册"></button>
           <button class="fallback-hotspot" data-fallback-group="1" aria-label="打开相册"></button>
-          <button class="fallback-hotspot fallback-letter-hotspot" data-fallback-letter aria-label="拆开这封信"></button>
+          <button class="fallback-hotspot fallback-letter-hotspot" data-fallback-letter aria-label="打开信"></button>
         </div>
         <div class="fallback-copy">
           <p class="fallback-kicker">阅读模式</p>
-          <h2 id="fallback-title">圣诞树记忆</h2>
-          <p>点树上的相片翻看相册。信封里，有一封信，给你。</p>
+        <h2 id="fallback-title">圣诞树</h2>
+        <p>点树上的相片翻看相册。信封里有一封信。</p>
           <p class="fallback-hint">全部相册与邀请信</p>
         </div>
       </section>
@@ -128,11 +128,11 @@
         <p>点金色图标看相册，点空白处返回。</p>
         <p>点照片读手记，按 Esc 返回上一层。</p>
         <p>按 Tab 找到相册索引，按 Enter 打开。</p>
-        <p id="letter-hint">有一封信，给你。点信封拆开这封信。</p>
+        <p id="letter-hint">点信封打开信</p>
         <p id="hand-hint">开启手势后，张开手掌拨动星光。</p>
       </div>
     </dialog>
-    <dialog id="viewer" aria-labelledby="title">
+    <dialog id="viewer" aria-labelledby="viewer-group title">
       <button class="close circle" data-icon="close" aria-label="关闭相片"></button>
       <div class="print">
         <img id="photo" alt="" crossorigin="anonymous" />
@@ -142,6 +142,7 @@
       <article>
         <div id="viewer-copy" aria-live="polite" tabindex="0">
           <time></time>
+          <p id="viewer-group" class="viewer-group"></p>
           <h2 id="title"></h2>
           <p id="note"></p>
           <button id="full" hidden>查看原图</button>

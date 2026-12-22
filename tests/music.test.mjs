@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { playback } from '../src/features/music/playback.ts'
+import { playback, pauseMusicForOriginal } from '../src/features/music/playback.ts'
 
 function track(config = {}) {
   const audio = Object.assign(new EventTarget(), {
@@ -131,4 +131,35 @@ test('manual adjustment during a pending policy decision prevents any later retr
   await player.retryAutoplay()
   assert.equal(calls, 1)
   player.dispose()
+})
+
+test('original audio interrupts a buffered track even after a decoder warning', async () => {
+  const { player, audio } = track()
+  await player.toggle()
+  audio.error = { code: 3 }
+  audio.readyState = 4
+  const resume = pauseMusicForOriginal()
+  assert.equal(audio.paused, true)
+  resume()
+  assert.equal(audio.paused, false)
+  audio.readyState = 0
+  pauseMusicForOriginal()()
+  assert.equal(audio.paused, true)
+  player.dispose()
+})
+
+test('one player advances in order, respects repeat and releases its second track', async () => {
+  const { audio, player, statuses } = track({ next: { title: 'Snow', src: 'snow.mp3' } })
+  await player.toggle()
+  assert.equal(audio.loop, false)
+  for (const src of ['snow.mp3', 'demo.mp3', 'snow.mp3']) {
+    audio.dispatchEvent(new Event('ended'))
+    assert.equal(audio.src, src)
+  }
+  player.toggleLoop()
+  audio.dispatchEvent(new Event('ended'))
+  assert.equal(statuses.at(-1), '播放完毕')
+  player.dispose()
+  audio.dispatchEvent(new Event('ended'))
+  assert.equal(audio.src, undefined)
 })

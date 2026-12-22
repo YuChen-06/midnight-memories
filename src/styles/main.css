@@ -1,3 +1,11 @@
+/* Web-only LXGW WenKai 1.530 Regular, public GB2312 repertoire plus punctuation and ASCII. */
+@font-face {
+  font-family: WenKai;
+  src: url('./WenKai.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
   --gold: #f8d493;
@@ -212,6 +220,7 @@ nav svg, .paging, #back svg { color: var(--gold) }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+#group-title span { display: block; color: #e5c995; font-size: 12px; line-height: 1.4; white-space: normal }
 #open { color: var(--gold); background: #ecc67b14 }
 #open:is(:hover,:focus-visible) { background: #ecc67b29 }
 dialog:not(#instructions, #letter), #fallback {
@@ -229,7 +238,7 @@ dialog {
   max-height: var(--dialog-height);
 }
 dialog::backdrop { background: #010612a6 }
-#viewer::backdrop { background: #02091999 }
+#viewer::backdrop { background: linear-gradient(100deg, #020919a8 28%, #020919ed 72%) }
 dialog .close { position: absolute; top: 18px; right: 18px; z-index: 1 }
 h2 { margin: 14px 0 20px; font: 600 clamp(34px, 3.2vw, 58px)/1.04 var(--serif) }
 dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
@@ -285,30 +294,70 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
   overflow-wrap: anywhere;
 }
 #viewer-copy { max-height: 55dvh }
-#note { white-space: pre-wrap; color: #e3e8ef; line-height: 1.85 }
-#viewer-copy :empty { display: none }
+.viewer-group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--gold);
+  font-size: 14px;
+  letter-spacing: .07em;
+}
+.viewer-group svg { flex: none; stroke-width: 1.7 }
+#title:empty { display: none }
+#note {
+  white-space: pre-wrap;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 13px;
+  color: #fff4de;
+  font-size: clamp(19px, 1.55vw, 24px);
+  line-height: 1.65;
+  user-select: text;
+  text-wrap: pretty;
+}
+#note.short { font-size: clamp(24px, 2vw, 34px); line-height: 1.5 }
+#note.short.ink { font: 400 clamp(24px, 2vw, 34px)/1.5 WenKai, 'Kaiti SC', KaiTi, 'Apple Color Emoji', 'Noto Color Emoji', 'Segoe UI Emoji', serif }
+#note.short::after {
+  content: '';
+  display: block;
+  width: min(34%, 64px);
+  height: 5px;
+  border-top: 1.5px solid #edc683cc;
+  border-radius: 55%;
+  margin: 10px 0 0 2px;
+  /* Keep the tilted underline inside the scrollable note. */
+  transform-origin: left bottom;
+  transform: rotate(-3deg);
+}
+#viewer-copy > :empty { display: none }
 #viewer article {
   text-shadow: 0 1px 4px #010610, 0 2px 12px #010610;
-  background: radial-gradient(ellipse farthest-side at 42% 52%, #03091366, transparent);
+  min-width: 0;
 }
 #viewer h2 { text-wrap: balance; font-size: clamp(34px, 4.1vw, 60px) }
 .print {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  width: min(100%, calc(var(--dialog-height) * .73));
+  width: min(100%, calc((var(--dialog-height) - 104px) * var(--media-ratio, 1)));
   justify-self: center;
-  padding: clamp(4px, .65vw, 9px);
-  background: #f3eada;
+  padding: 0;
+  background: transparent;
   transform: rotate(-.7deg);
-  box-shadow: 0 3px 5px #01071780, 0 22px 60px #01061580;
+  box-shadow: 0 18px 50px #01061555;
+  border-radius: 2px;
+  overflow: visible;
 }
-.print > * { grid-area: 1 / 1; width: 100%; min-width: 0; aspect-ratio: 1; background: #122239; object-fit: contain }
+.print { aspect-ratio: var(--media-ratio, 1); max-width: calc(100% - 12px) }
+.print > * { position: absolute; inset: 0; width: 100%; min-width: 0; height: 100%; aspect-ratio: auto; background: transparent; object-fit: contain }
 #unavailable { display: grid; place-items: center }
 #full { margin-top: 8px; min-height: 44px; color: var(--gold); padding: 6px }
 #full:focus-visible { outline-offset: -2px }
-#live { position: relative; background: transparent }
-#live video { width: 100%; height: 100%; object-fit: contain; background: #122239 }
+#live input { position: absolute; left: 8px; bottom: 54px; width: calc(100% - 16px); height: 32px; accent-color: var(--gold); touch-action: none }
+#live video { position: absolute; inset: 0; pointer-events: none; width: 100%; height: 100%; object-fit: contain; background: transparent }
+@media (prefers-reduced-motion: no-preference) {
+  #live video { transition: opacity .16s ease-out }
+}
 #live button {
   position: absolute;
   inset: auto auto 8px 8px;
@@ -319,7 +368,10 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
   background: #071323d9;
   padding: 6px 12px;
 }
-.paging { flex: none; gap: 17px; margin-top: 36px; font-size: 13px; font-variant-numeric: tabular-nums }
+#live:has(.original-audio:not([hidden])) button { max-width: calc(100% - 88px) }
+#live button.original-audio { inset: auto 8px 8px auto; min-width: 56px }
+#live button.original-audio[aria-pressed=true] { color: #071323; background: var(--gold) }
+.paging { flex: none; gap: 17px; margin-top: 26px; font-size: 14px; font-variant-numeric: tabular-nums }
 #fallback {
   padding: clamp(18px, 3vw, 42px);
   position: fixed;
@@ -429,7 +481,7 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
   #viewer[open] { width: min(740px, 94vw); padding: 16px; grid-template-columns: minmax(0, .9fr) minmax(0, 1fr) }
   #viewer article { padding-top: 42px }
   .paging { margin-top: 10px }
-  .print { width: min(100%, calc(var(--dialog-height) * .76)) }
+  .print { width: min(100%, calc((var(--dialog-height) - 48px) * var(--media-ratio, 1))) }
 }
 @media (max-width: 540px) and (orientation: portrait), (max-width: 780px) and (min-height: 700px) {
   #viewer[open] {
@@ -437,13 +489,19 @@ dialog p { color: #c3cedc; line-height: 1.8; font-size: 16px }
     height: var(--dialog-height);
     max-height: var(--dialog-height);
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 38dvh) minmax(0, 1fr);
+    --picture-height: min(56dvh, calc(var(--dialog-height) - 230px));
+    grid-template-rows: minmax(0, var(--picture-height)) minmax(0, 1fr);
     row-gap: 22px;
   }
-  .print { width: min(100%, calc(var(--dialog-height) * .4)) }
+  .print { width: min(100%, calc(var(--picture-height) * var(--media-ratio, 1))) }
   #viewer[open] { padding: 52px 18px 12px; row-gap: 14px }
-  #viewer .close { top: 2px; right: 4px }
-  #viewer h2 { font-size: 32px }
+  #viewer .close { top: 8px; right: 8px }
+  #viewer h2 { font-size: 28px }
+  #viewer::backdrop { background: linear-gradient(#020919a8 20%, #020919f5 72%) }
+  .viewer-group { font-size: 13px }
+  #note { font-size: 18px; margin-top: 8px }
+  #note.short, #note.short.ink { font-size: 22px }
+  #note.short::after { margin-top: 5px }
   #viewer article {
     min-height: 0;
     padding-top: 0;

@@ -15,9 +15,12 @@ export function showLetter(
   const paper = dialog.querySelector<HTMLElement>('.letter-paper')!
   const skip = dialog.querySelector<HTMLButtonElement>('#skip-letter')!
   const close = dialog.querySelector<HTMLButtonElement>('.close')!
+  const dated = /^\d{4}\.\d{2}\.\d{2}$/.test(content.invitationDate) && !content.invitationLocation
+  paper.classList.toggle('dated', dated)
+  paper.querySelector<HTMLElement>('.letter-kicker')!.textContent = dated ? content.invitationDate : 'From the midnight tree'
   const fields = {
     title: content.title, greeting: content.greeting, body: content.body,
-    date: content.invitationDate, location: content.invitationLocation,
+    date: dated ? '' : content.invitationDate, location: content.invitationLocation,
     closing: content.closing, signature: content.signature,
   }
   for (const [name, value] of Object.entries(fields)) {
@@ -27,7 +30,31 @@ export function showLetter(
     if (name === 'date' || name === 'location') field.parentElement!.hidden = !value
   }
 
-  paper.querySelector('dl')!.hidden = !content.invitationDate && !content.invitationLocation
+  if (dated && content.closing) {
+    const latin = content.closing.match(/[A-Za-z][A-Za-z ’'.!-]*$/)
+    if (latin) {
+      const script = document.createElement('span')
+      script.lang = 'en'
+      script.textContent = latin[0]
+      paper.querySelector('#letter-closing')!.replaceChildren(content.closing.slice(0, latin.index), script)
+    }
+  }
+
+  // Keep original separators in the DOM for selection and exact copy checks.
+  const body = paper.querySelector<HTMLElement>('#letter-body')!
+  body.replaceChildren(...content.body.split(/(\d+[ \u00a0]*号|^\n+|\n{2,})/u).map((text, index) => {
+    if (!(index % 2)) return text
+    const part = document.createElement('span')
+    part.className = text.startsWith('\n') ? 'paragraph-gap' : 'date-unit'
+    if (part.className === 'paragraph-gap' && index === 1 && content.body.startsWith('\n')) part.classList.add('leading')
+    part.textContent = text
+    return part
+  }))
+
+  dialog.querySelector<HTMLElement>('#letter-title')!.hidden = true
+  dialog.setAttribute('aria-label', content.title)
+
+  paper.querySelector('dl')!.hidden = !fields.date && !fields.location
   const stage = document.createElement('div')
   stage.className = 'letter-stage'
   stage.innerHTML = `
@@ -97,6 +124,12 @@ export function showLetter(
   stage.querySelector('.letter-sheet')!.append(paper)
   paper.tabIndex = -1
   paper.scrollTop = 0
+  const hint = () => stage.classList.toggle('more', paper.scrollHeight - paper.scrollTop > paper.clientHeight + 3)
+  paper.addEventListener('scroll', hint, { signal, passive: true })
+  const size = new ResizeObserver(hint)
+  size.observe(paper)
+  size.observe(body)
+  signal.addEventListener('abort', () => size.disconnect(), { once: true })
   const camera = { progress: 0 }
   const update = () => focusCamera?.(camera.progress)
   const context = gsap.context(() => {}, dialog)
@@ -135,18 +168,20 @@ export function showLetter(
       .from(stage, { scale: .31, rotation: -5, yPercent: 5, opacity: 0, duration: .63, ease: 'power2.out' }, .24)
       .to('.letter-seal', { scale: 1.08, rotation: -9, y: -12, autoAlpha: 0, duration: .24 }, .84)
       // Matching cubic segments let GSAP retrace the thread on a mid-pull close.
+      .to('.letter-ribbon-band--horizontal', { scaleX: 1.04, scaleY: .88, duration: .18 }, .8)
+      .to('.letter-ribbon-center', { rotation: -12, scale: 1.1, transformOrigin: 'center', duration: .2 }, .93)
       .addLabel('untie', .99)
       .to('.letter-ribbon-loop', {
         attr: { d: 'M0 0 C4 -6 7 -7 7 -4 C7 -2 4 -1 0 0' },
-        duration: .37, stagger: .11, ease: 'sine.inOut',
+        duration: .37, stagger: .06, ease: 'sine.inOut',
       }, 'untie')
       .to('.letter-ribbon-tail', {
-        attr: { d: 'M0 0 C44 23 102 38 160 40' },
-        duration: .37, stagger: .11, ease: 'sine.inOut',
+        attr: { d: 'M0 0 C44 4 102 52 160 32' },
+        duration: .37, stagger: .06, ease: 'sine.inOut',
       }, 'untie')
       .to('.letter-ribbon-loop, .letter-ribbon-center', { autoAlpha: 0, duration: .1 }, 'untie+=.44')
       .to('.letter-ribbon-tail', {
-        attr: { d: 'M0 0 C54 0 120 0 196 0' }, duration: .24, stagger: .06, ease: 'power2.in',
+        attr: { d: 'M0 0 C78 -12 115 42 196 65' }, duration: .24, stagger: .06, ease: 'power2.in',
       }, 'untie+=.42')
       .to('.letter-ribbon-band--horizontal', {
         xPercent: 112, rotation: -4, duration: .4, ease: 'power2.in',

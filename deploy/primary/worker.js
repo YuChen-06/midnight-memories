@@ -74,26 +74,75 @@ async function authorized(request, env, origin) {
   return verified && remaining
 }
 
+// The release command sets this define only alongside a frozen content package.
+const sizes = typeof MM_MEDIA_SIZES === 'undefined' ? {} : MM_MEDIA_SIZES
+const hasAlbum = !!sizes['/primary-content/content.json']
+
+function sliceStream(body, start, end) {
+  const reader = body.getReader()
+  let offset = 0
+  const stream = new ReadableStream({
+    async pull(controller) {
+      while (offset <= end) {
+        const { done, value } = await reader.read()
+        if (done) throw new Error('Incomplete asset')
+        const from = offset
+        offset += value.byteLength
+        if (offset <= start) continue
+        controller.enqueue(value.subarray(Math.max(0, start - from), end + 1 - from))
+        if (offset > end) {
+          controller.close()
+          await reader.cancel()
+        }
+        return
+      }
+    },
+    cancel(reason) { return reader.cancel(reason) },
+  })
+  // Workers derive Content-Length from the stream, ignoring a manually supplied header.
+  if (typeof FixedLengthStream === 'undefined') return stream
+  const pipe = new FixedLengthStream(end - start + 1)
+  stream.pipeTo(pipe.writable).catch(() => {})
+  return pipe.readable
+}
+
 async function asset(request, env) {
   const headers = new Headers(request.headers)
   headers.delete('Cookie')
   headers.delete('Authorization')
-  const response = await env.ASSETS.fetch(new Request(request, { headers }))
+  const read = () => env.ASSETS.fetch(new Request(request, { headers }))
+  let response = await read()
+  const known = sizes[new URL(request.url).pathname]
+  if (request.method === 'HEAD' && known && response.status === 200) {
+    const result = new Response(null, response)
+    result.headers.set('Content-Length', String(known))
+    return result
+  }
   const range = headers.get('Range')
   if (!range || request.method !== 'GET' || response.status !== 200 ||
-      !response.headers.get('Content-Type')?.startsWith('audio/')) return response
+      !/^(?:audio|video)\//.test(response.headers.get('Content-Type')) || response.headers.has('Content-Encoding')) return response
   const match = /^bytes=(\d*)-(\d*)$/.exec(range)
   if (!match || (!match[1] && !match[2])) return response
-  const buffer = await response.arrayBuffer()
-  const size = buffer.byteLength
+  let size = Number(response.headers.get('Content-Length')) || known
+  // Local Assets may omit size. Count without retaining chunks for unstaged builds.
+  if (!size && response.body) {
+    size = 0
+    for await (const chunk of response.body) size += chunk.byteLength
+    response = await read()
+    if (response.status !== 200) return response
+  }
+  if (!Number.isSafeInteger(size) || size < 1 || !response.body) return response
   const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]))
   const end = match[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1
-  if (start > end) return status(416, { 'Content-Range': `bytes */${size}` })
+  if (start > end) {
+    await response.body.cancel()
+    return status(416, { 'Content-Range': `bytes */${size}` })
+  }
   const partial = new Headers(response.headers)
   partial.set('Accept-Ranges', 'bytes')
   partial.set('Content-Range', `bytes ${start}-${end}/${size}`)
   partial.set('Content-Length', String(end - start + 1))
-  return new Response(buffer.slice(start, end + 1), { status: 206, headers: partial })
+  return new Response(sliceStream(response.body, start, end), { status: 206, headers: partial })
 }
 
 async function route(request, env) {
@@ -114,11 +163,12 @@ async function route(request, env) {
   if (!['GET', 'HEAD'].includes(request.method)) return status(405, { Allow: 'GET, HEAD' })
   const remaining = await authorized(request, env, origin)
   if (remaining && pathname === '/api/session') {
+    const sessionInfo = hasAlbum ? { remaining, album: true } : { remaining }
     const info = await env.ASSETS.fetch(new Request(origin + '/score.json'))
-    if (info.status === 404) return Response.json({ remaining })
+    if (info.status === 404) return Response.json(sessionInfo)
     if (!info.ok) return status(503)
-    const { title } = await info.json()
-    return Response.json({ remaining, title })
+    const { title, nextTitle } = await info.json()
+    return Response.json({ ...sessionInfo, title, nextTitle })
   }
   if (remaining) return asset(request, env)
   if (pathname !== '/' && pathname !== '/index.html') return status(401)

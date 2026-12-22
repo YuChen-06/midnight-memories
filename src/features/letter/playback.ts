@@ -14,7 +14,7 @@ export function controlLetter(
     closing = true
     if (motion.matches || !timeline.time()) return finish()
     onClosing()
-    timeline.timeScale(4.6).reverse()
+    timeline.timeScale(3.5).reverse()
   }
   timeline.eventCallback('onReverseComplete', finish)
   motion.addEventListener('change', () => {

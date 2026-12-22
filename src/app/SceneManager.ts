@@ -98,7 +98,8 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
   const snow = createParticles(true)
   const star = createStar()
   const ribbon = createRibbon()
-  const ornaments = createOrnaments(manifest, ribbon.path)
+  const ornaments = createOrnaments(manifest, ribbon.path,
+    import.meta.env.MODE === 'primary' && manifest.memories[0]?.thumbnail.startsWith('/primary-content/'))
   const hangers = ornaments.root.children.slice(ornaments.markers.length)
   const letter = events.letter && createLetterOrnament(ribbon.path)
   if (letter) {
@@ -178,7 +179,7 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
       ray.intersectObjects(collection.cards, false, intersections)
     } else ray.intersectObjects(ornaments.hits, false, intersections)
     const badge = intersections.find(hit => hit.object.userData.group &&
-      hit.uv && Math.hypot(hit.uv.x - .5, hit.uv.y - .5) < .46)
+      hit.uv && Math.hypot(hit.uv.x - .5, hit.uv.y - .5) < .4)
     const direct = badge?.object ?? intersections.find(hit => hit.object === letter?.hit || hit.object.userData.memory)?.object
     if (direct || event.pointerType !== 'touch') return direct
     let closest: Mesh | undefined
@@ -257,7 +258,7 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
     const x = (1 + projected.x) * canvas.clientWidth / 2
     const y = (1 - projected.y) * canvas.clientHeight / 2
     events.hover(object === letter?.hit ? author.copy.letterHint :
-      object.userData.group?.title ?? object.userData.memory?.title, x, Math.min(y - 30, event.clientY - 18))
+      object.userData.group?.hoverLabel ?? object.userData.group?.title ?? object.userData.memory?.title, x, Math.min(y - 30, event.clientY - 18))
   }
 
   function idle() {
@@ -278,7 +279,7 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
     downHit = pointerId === undefined ? undefined : pick(event)
     if (event.pointerType === 'touch') {
       if (pointerId === undefined) return resetPointer()
-      hover(downHit)
+      hover(downHit, event)
       trackPointer(event, downHit)
     }
   }, options)
@@ -328,7 +329,7 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
     if (hit !== downHit || (collection.transition && hit?.userData.memory)) return
     if (!hit) return events.blank()
     if (hit.userData.group) events.group(hit.userData.group)
-    if (hit?.userData.memory) events.memory(hit.userData.memory)
+    if (hit.userData.memory && !ornaments.previews?.retry(hit.userData.memory.thumbnail)) events.memory(hit.userData.memory)
     if (hit && hit === letter?.hit) events.letter?.()
   }
 
@@ -343,12 +344,13 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
     controls.enabled = false
   }
 
-  function showGroup(group: MemoryGroup | undefined, memories: Memory[]) {
+  function showGroup(group: MemoryGroup | undefined, memories: Memory[], instant = false) {
     hover()
     lockCamera()
     const marker = group && ornaments.markers[manifest.groups.indexOf(group)]
     if (group) fitCollection()
-    collection.show(marker, memories, reduced, () => {
+    ornaments.previews?.prepare(memories.map(memory => memory.thumbnail))
+    collection.show(marker, memories, reduced || instant, () => {
       controls.enabled = !group && !modal
       idle()
       events.settled()
@@ -465,7 +467,9 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
       }
       for (const marker of ornaments.markers) marker.material.opacity *= intro.ornaments
     }
+    ornaments.flush()
     composer.render(delta)
+    if (intro.ornaments === 1 && !modal) ornaments.previews?.warm()
     // A restored context needs a fresh draw, even when a dialog has paused the scene.
     if (!awaitingFrame || lost) return
     if (context.isContextLost()) return loseContext()
@@ -483,7 +487,13 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
     star.scale.setScalar(intro.star)
     ribbon.draw(intro.ribbon)
   }
+  function syncPreviews() {
+    // The opening animation locks controls too, but its covers are already needed.
+    ornaments.previews?.pause(lost || document.hidden || (modal && !canvas.closest('[inert]')) ||
+      document.documentElement.style.visibility === 'hidden')
+  }
   function syncLoop() {
+    syncPreviews()
     last = 0
     if (lost || document.hidden) {
       resetInputs()
@@ -517,6 +527,7 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
     }
   }, options)
   document.addEventListener('visibilitychange', syncLoop, options)
+  window.addEventListener('session-resumed', syncLoop, options)
   window.addEventListener('resize', () => {
     try {
       resize()
@@ -543,6 +554,7 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
     setModal(open: boolean) {
       hover()
       modal = open
+      syncPreviews()
       if (open) lockCamera()
       else controls.enabled = !collection.group && !collection.transition
       dirty = true
@@ -565,6 +577,7 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
         camera.updateMatrixWorld()
       }
     },
+    preview: ornaments.preview,
     focusPhoto(memory: Memory): PhotoFocus | undefined {
       if (collection.transition || lost || awaitingFrame) return
       const frame = collection.group

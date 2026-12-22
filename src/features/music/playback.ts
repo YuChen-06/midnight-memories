@@ -1,10 +1,18 @@
 import type { MusicContent } from '../../content/experience'
 
-export function playback(audio: HTMLAudioElement, config: MusicContent, report: (status: string) => void) {
-  const src = config.src?.trim()
+let interruptMusic: (() => (() => void) | undefined) | undefined
+
+export function pauseMusicForOriginal() {
+  return interruptMusic?.()
+}
+
+export function playback(audio: HTMLAudioElement, config: MusicContent, report: (status: string) => void, rename?: (title: string) => void) {
+  const first = config.src?.trim()
+  let src = first
+  let loop = config.loop ?? true
   const volume = config.volume ?? 0.6
   audio.preload = 'none'
-  audio.loop = config.loop ?? true
+  audio.loop = !config.next && loop
   audio.volume = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 0.6
   let lastVolume = audio.volume || 0.6
   let level = audio.volume
@@ -29,7 +37,13 @@ export function playback(audio: HTMLAudioElement, config: MusicContent, report: 
   }, { signal })
   audio.addEventListener('ended', () => {
     stopFade()
-    report('播放完毕')
+    if (config.next && first && (src === first || loop)) {
+      const track = src === first ? config.next : { src: first, title: config.title }
+      src = track.src
+      rename?.(track.title)
+      audio.src = src
+      void start(false)
+    } else report('播放完毕')
   }, { signal })
   audio.addEventListener('error', () => {
     request++
@@ -70,8 +84,27 @@ export function playback(audio: HTMLAudioElement, config: MusicContent, report: 
     }, 50)
   }
 
+  // Resume only the track we interrupted, unless a newer music action took over.
+  function interrupt() {
+    // Firefox can report a decode error while its buffered track is still advancing.
+    if (audio.paused || audio.ended || audio.muted || !level) return
+    const resumable = !audio.error || audio.readyState >= 2
+    const interrupted = ++request
+    audio.pause()
+    stopFade()
+    return () => {
+      if (resumable && request === interrupted && audio.paused && !audio.ended) void start(false)
+    }
+  }
+  interruptMusic = interrupt
+
   return {
     signal,
+    get loop() { return loop },
+    toggleLoop() {
+      loop = !loop
+      audio.loop = !config.next && loop
+    },
     get volume() { return level },
     autoplay() {
       if (!request && !adjusted) return start(true, true)
@@ -111,6 +144,7 @@ export function playback(audio: HTMLAudioElement, config: MusicContent, report: 
       stopFade()
     },
     dispose() {
+      if (interruptMusic === interrupt) interruptMusic = undefined
       request++
       events.abort()
       clearInterval(fade)

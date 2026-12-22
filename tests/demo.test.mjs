@@ -18,7 +18,10 @@ test('demo groups reference distinct, local thumbnail and full-size images', () 
     assert.ok(demo.memories.some(memory => memory.groupId === groupId))
   }
   for (const memory of demo.memories) {
-    assert.equal(memory.type, 'image')
+    const expected = memory.id === 'demo-3' ? 'live-photo' : memory.id === 'demo-6' ? 'motion-video' : 'image'
+    assert.equal(memory.type, expected)
+    if (expected !== 'image') assert.equal(memory.videoSrc, memory.image.replace('.webp', '.mp4'))
+    if (expected === 'live-photo') assert.equal(memory.photoSrc, memory.image)
     assert.equal(memory.thumbnail, memory.image.replace(/\.webp$/, '-sm.webp'))
     assert.ok(groups.has(memory.groupId))
     assert.ok(memory.title && memory.note && Number.isFinite(Date.parse(memory.date)))

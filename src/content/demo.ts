@@ -1,4 +1,4 @@
-import type { ImageMemory, Manifest } from './manifest.ts'
+import type { Memory, Manifest } from './manifest.ts'
 
 const base = import.meta.env?.BASE_URL ?? '/'
 
@@ -9,15 +9,17 @@ function photo(
   date: string,
   note: string,
   featured = false,
-): ImageMemory {
+): Memory {
   const id = `demo-${number}`
   const path = `${base}demo/${String(number).padStart(2, '0')}`
-  return {
+  const details = {
     id, groupId, title, date, note, featured,
-    type: 'image',
     thumbnail: `${path}-sm.webp`,
     image: `${path}.webp`,
   }
+  if (number === 3) return { ...details, type: 'live-photo', photoSrc: details.image, videoSrc: `${path}.mp4` }
+  if (number === 6) return { ...details, type: 'motion-video', videoSrc: `${path}.mp4` }
+  return { ...details, type: 'image' }
 }
 
 export const demo: Manifest = {

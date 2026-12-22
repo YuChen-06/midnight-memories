@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { mountLivePhoto } from '../src/features/live-photo/LivePhotoPlayer.ts'
+import { prepareLiveAutoplay } from '../src/features/live-photo/autoplay.ts'
+import { playback } from '../src/features/music/playback.ts'
 
 class FakeElement extends EventTarget {
+  style = { removeProperty(name) { delete this[name] } }
+  attributes = new Map()
+  setAttribute(name, value) { this.attributes.set(name, value) }
   children = []
   hidden = false
   textContent = ''
@@ -76,11 +81,11 @@ function memory(overrides = {}) {
   }
 }
 
-function mounted(overrides = {}) {
+function mounted(overrides = {}, options) {
   const host = new FakeElement()
-  const cleanup = mountLivePhoto(host, memory(overrides))
-  const [video, button] = host.children
-  return { host, video, button, cleanup }
+  const cleanup = mountLivePhoto(host, memory(overrides), options)
+  const [video, button, sound] = host.children
+  return { host, video, button, sound, cleanup }
 }
 
 test('loads motion only after an explicit click and reveals it after playback starts', async () => {
@@ -197,5 +202,182 @@ test('old live-photo MP4 entries never request Apple playback', () => {
   const { video, button, cleanup } = mounted({ photoSrc: './photo.jpg', videoSrc: './clip.mp4' })
   button.dispatchEvent(new Event('click'))
   assert.equal(video.src, './clip.mp4')
+  cleanup()
+})
+
+function preview(context, eligible = () => true) {
+  const { document, window } = installDom()
+  const frames = new Map()
+  let id = 0
+  globalThis.requestAnimationFrame = callback => { frames.set(++id, callback); return id }
+  globalThis.cancelAnimationFrame = key => frames.delete(key)
+  context.after(() => {
+    delete globalThis.requestAnimationFrame
+    delete globalThis.cancelAnimationFrame
+  })
+  const lifetime = new AbortController()
+  const autoplay = prepareLiveAutoplay(lifetime.signal, eligible)
+  const mount = () => mounted({ videoSrc: '/live.mp4' }, { primary: true, autoplay })
+  function flush() {
+    for (const [key, callback] of frames) {
+      frames.delete(key)
+      callback()
+    }
+  }
+  return { document, window, autoplay, mount, flush, lifetime }
+}
+
+test('Primary Live waits for all three signals in any order and plays muted once', context => {
+  for (const last of ['module', 'still', 'animation']) {
+    const { autoplay, mount, flush } = preview(context)
+    let player
+    if (last !== 'module') player = mount()
+    if (last !== 'still') autoplay.stillVisible()
+    if (last !== 'animation') autoplay.animationFinished()
+    flush()
+    if (player) assert.equal(player.video.playCalls, 0)
+    else player = mount()
+    const { button, sound, video, cleanup } = player
+    assert.deepEqual([button.textContent, sound, video.src], ['◉ LIVE', undefined, '/live.mp4'])
+    assert.equal(video.preload, 'auto')
+    autoplay.stillVisible()
+    autoplay.animationFinished()
+    flush()
+    assert.deepEqual([video.playCalls, video.muted, video.playsInline], [1, true, true])
+    video.dispatchEvent(new Event('ended'))
+    autoplay.stillVisible()
+    autoplay.animationFinished()
+    flush()
+    assert.deepEqual([video.playCalls, video.src, button.textContent], [1, '/live.mp4', '◉ LIVE'])
+    assert.ok(video.hidden)
+    assert.equal(video.loadCalls, 0)
+    button.dispatchEvent(new Event('click'))
+    assert.equal(video.playCalls, 2)
+    button.dispatchEvent(new Event('click'))
+    assert.equal(video.src, '')
+    cleanup()
+  }
+})
+
+test('ineligible, hidden, stale and cancelled visits cannot start or restart autoplay', context => {
+  const connection = new EventTarget()
+  Object.defineProperty(navigator, 'connection', { configurable: true, value: connection })
+  context.after(() => { delete navigator.connection })
+  for (const reason of ['ineligible', 'stale', 'saveData', 'hidden', 'pagehide', 'abort', 'manual']) {
+    let eligible = reason !== 'ineligible'
+    connection.saveData = reason === 'saveData'
+    const { autoplay, document, window, mount, lifetime, flush } = preview(context, () => eligible)
+    const { video, button, cleanup } = mount()
+    if (reason === 'ineligible' || reason === 'saveData') assert.equal(video.src, '')
+    autoplay.stillVisible()
+    autoplay.animationFinished()
+    eligible = reason !== 'stale'
+    if (reason === 'hidden') {
+      document.hidden = true
+      document.dispatchEvent(new Event('visibilitychange'))
+      document.hidden = false
+    }
+    if (reason === 'pagehide') window.dispatchEvent(new Event('pagehide'))
+    if (reason === 'abort') lifetime.abort()
+    if (reason === 'manual') {
+      button.dispatchEvent(new Event('click'))
+      video.dispatchEvent(new Event('ended'))
+    }
+    flush()
+    assert.equal(video.playCalls, reason === 'manual' ? 1 : 0, reason)
+    cleanup()
+  }
+})
+
+test('blocked autoplay can replay and only a current first frame replaces the still', async context => {
+  const { autoplay, mount, flush } = preview(context)
+  const { video, button, cleanup } = mount()
+  video.playResult = Promise.reject(new DOMException('', 'NotAllowedError'))
+  autoplay.stillVisible()
+  autoplay.animationFinished()
+  flush()
+  await Promise.resolve()
+  assert.deepEqual([video.src, button.disabled], ['', false])
+  video.playResult = Promise.resolve()
+  let frame
+  video.requestVideoFrameCallback = callback => { frame = callback; return 1 }
+  video.cancelVideoFrameCallback = () => {}
+  button.dispatchEvent(new Event('click'))
+  video.dispatchEvent(new Event('playing'))
+  assert.equal(video.style.opacity, '0')
+  const old = frame
+  video.dispatchEvent(new Event('abort'))
+  button.dispatchEvent(new Event('click'))
+  old()
+  assert.equal(video.style.opacity, '0')
+  frame()
+  assert.equal(video.style.opacity, undefined)
+  globalThis.matchMedia = () => ({ matches: false })
+  context.after(() => { delete globalThis.matchMedia })
+  const fade = { cancel() {} }
+  video.animate = () => fade
+  video.dispatchEvent(new Event('ended'))
+  assert.equal(video.src, '/live.mp4')
+  fade.onfinish()
+  assert.deepEqual([video.hidden, video.src], [true, '/live.mp4'])
+  cleanup()
+  assert.equal(video.src, '')
+})
+
+test('Primary motion video is click-only and original audio restores only interrupted music', async context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  installDom()
+  const audio = Object.assign(new EventTarget(), {
+    paused: true, muted: false, play() { this.paused = false }, pause() { this.paused = true },
+    load() {}, removeAttribute() {},
+  })
+  const music = playback(audio, { src: '/music.mp3' }, () => {})
+  const { host, button, video, sound, cleanup } = mounted({ type: 'motion-video', videoSrc: '/clip.mp4' }, { primary: true })
+  assert.deepEqual([button.textContent, sound.textContent], ['播放视频', '原声'])
+  host.dispatchEvent(pointer('pointerdown'))
+  context.mock.timers.tick(1000)
+  assert.equal(video.playCalls, 0)
+  await music.toggle()
+  button.dispatchEvent(new Event('click'))
+  assert.deepEqual([video.muted, audio.paused], [true, false])
+  const seek = host.children[3]
+  assert.ok(seek.hidden)
+  video.duration = 12
+  video.dispatchEvent(new Event('loadedmetadata'))
+  assert.equal(seek.hidden, false)
+  assert.equal(seek.max, '12')
+  seek.value = '6'
+  seek.dispatchEvent(new Event('input'))
+  assert.equal(video.currentTime, 6)
+  button.dispatchEvent(new Event('click'))
+  assert.equal(video.pauseCalls, 1)
+  video.paused = true
+  button.dispatchEvent(new Event('click'))
+  assert.equal(video.playCalls, 2)
+  sound.dispatchEvent(new Event('click'))
+  assert.deepEqual([video.muted, audio.paused, sound.attributes.get('aria-pressed')], [false, true, 'true'])
+  video.dispatchEvent(new Event('ended'))
+  assert.deepEqual([video.muted, audio.paused], [true, false])
+  await music.toggle()
+  sound.dispatchEvent(new Event('click'))
+  cleanup()
+  assert.deepEqual([video.muted, audio.paused, video.src], [true, true, ''])
+  music.dispose()
+})
+
+test('Primary cancels the startup buffer and never revives a departed selection', context => {
+  context.mock.timers.enable({ apis: ['setTimeout'] })
+  const { autoplay, mount, flush, lifetime } = preview(context)
+  const { video, cleanup } = mount()
+  Object.assign(video, { duration: 2, buffered: { length: 0 }, networkState: 2 })
+  autoplay.stillVisible()
+  autoplay.animationFinished()
+  flush()
+  assert.equal(video.playCalls, 0)
+  lifetime.abort()
+  video.dispatchEvent(new Event('progress'))
+  context.mock.timers.tick(4000)
+  assert.equal(video.playCalls, 0)
+  assert.equal(video.src, '')
   cleanup()
 })

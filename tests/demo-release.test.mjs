@@ -14,7 +14,7 @@ test('edge additions do not mask a stale application entry', () => {
   assert.notEqual(withoutEdgeScripts(transformed.replace('new.js', 'old.js')), html)
 })
 
-test('public releases require the exact existing production mapping and single rollback version', () => {
+test('Primary releases require the exact existing production mapping and single rollback version', () => {
   const service = 'christmas-tree-memory-demo'
   const domain = { hostname: 'christmas.ychub.xyz', environment: 'production', service }
   const stable = { version_id: 'aaaaaaaa-1111-2222-3333-123456789abc', percentage: 100 }
@@ -25,9 +25,9 @@ test('public releases require the exact existing production mapping and single r
   for (const versions of [[], [stable, stable], [{ ...stable, percentage: 50 }], [{ ...stable, version_id: '' }]]) {
     assert.throws(() => verifyMapping([domain], versions))
   }
-  const config = { name: service, assets: { directory: './dist-demo' }, workers_dev: true }
+  const config = JSON.parse(readFileSync('wrangler.tree.jsonc'))
   verifyConfig(config)
-  for (const override of [{ name: 'other' }, { assets: { directory: './dist-personal' } }, { routes: [] }, { main: 'other.js' }]) {
+  for (const override of [{ name: service }, { kv_namespaces: [] }, { vars: {} }, { routes: [{ pattern: 'example.org', custom_domain: true }] }, { assets: { directory: './dist-personal' } }, { routes: [] }, { main: 'other.js' }]) {
     assert.throws(() => verifyConfig({ ...config, ...override }))
   }
 })
@@ -59,4 +59,36 @@ test('the demo inventory rejects extra files, links, private imports and changed
   rmSync(extra)
   writeFileSync(join(outDir, 'demo/01.webp'), 'changed')
   assert.throws(() => inspectDemo(outDir), /Unreviewed/)
+})
+
+test('public guard rejects the protected service, mismatched domain and split traffic', async () => {
+  const { verifyTreeMapping } = await import('../deploy/tree.mjs')
+  const domain = { hostname: 'tree.ychub.xyz', service: 'midnight-memories-tree-public', environment: 'production' }
+  const version = { version_id: 'aaaaaaaa-1111-2222-3333-123456789abc', percentage: 100 }
+  assert.equal(verifyTreeMapping([domain], [version]), version.version_id)
+  for (const change of [{ service: 'christmas-tree-memory-demo' }, { hostname: 'example.org' }]) {
+    assert.throws(() => verifyTreeMapping([{ ...domain, ...change }], [version]))
+  }
+  assert.throws(() => verifyTreeMapping([domain], [{ ...version, percentage: 99 }]))
+})
+
+test('public synthetic audio and movies stream exact single ranges even on full Assets responses', async () => {
+  const { default: worker, lengths } = await import('../deploy/tree-worker.js')
+  for (const [path, size] of lengths) {
+    const bytes = readFileSync('public' + path)
+    assert.equal(size, bytes.length)
+    const env = { ASSETS: { fetch(request) {
+      assert.equal(request.headers.has('Cookie'), false)
+      assert.equal(request.headers.has('Authorization'), false)
+      return new Response(bytes)
+    } } }
+    for (const [range, start, end] of [['0-3', 0, 3], ['12345-13000', 12345, 13000], ['-10', size - 10, size - 1], [size + '-', size, size]]) {
+      const response = await worker.fetch(new Request('https://example.org' + path, {
+        headers: { Range: 'bytes=' + range, Cookie: 'fixture', Authorization: 'fixture' },
+      }), env)
+      assert.equal(response.status, start === size ? 416 : 206)
+      assert.equal(response.headers.get('Content-Range'), 'bytes ' + (start === size ? '*' : start + '-' + end) + '/' + size)
+      if (start !== size) assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes.subarray(start, end + 1))
+    }
+  }
 })

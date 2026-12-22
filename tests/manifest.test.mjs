@@ -34,3 +34,41 @@ test('motion-video uses the normal still and requires a safe video URL', () => {
     assert.throws(() => validate(invalid), /Invalid Motion Video/)
   }
 })
+
+test('unknown dates are omitted instead of inferred', () => {
+  const memory = { ...demo.memories[0] }
+  delete memory.date
+  validateManifest({ groups: [demo.groups[0]], memories: [memory] })
+  assert.throws(() => validateManifest({ groups: [demo.groups[0]], memories: [{ ...memory, date: '2025-02-29' }] }))
+})
+
+test('each group has an explicit tree representative', () => {
+  assert.throws(() => validateManifest({
+    groups: [demo.groups[0]],
+    memories: [{ ...demo.memories[0], featured: false }],
+  }), /featured/)
+})
+
+test('group icons are explicit and unknown values fail closed', () => {
+  const memory = demo.memories[0]
+  assert.throws(() => validateManifest({
+    groups: [{ ...demo.groups[0], icon: 'mystery-icon' }],
+    memories: [{ ...memory, groupId: demo.groups[0].id }],
+  }), /unknown group/)
+})
+
+test('optional aspect ratio is finite and positive', () => {
+  const memory = demo.memories[0]
+  validateManifest({ groups: [demo.groups[0]], memories: [{ ...memory, aspectRatio: 9 / 16 }] })
+  for (const aspectRatio of [0, -1, Infinity, NaN]) {
+    assert.throws(() => validateManifest({ groups: [demo.groups[0]], memories: [{ ...memory, aspectRatio }] }))
+  }
+})
+
+test('explicit slots must resolve exactly once and preserve the physical slot count', () => {
+  const ids = demo.memories.filter(m => m.featured).map(m => m.id)
+  validateManifest({ ...demo, treeSlots: ids.toReversed() })
+  for (const slots of [[], [...ids, 'demo-3'], ['unknown', ...ids.slice(1)], [ids[1], ...ids.slice(1)]]) {
+    assert.throws(() => validateManifest({ ...demo, treeSlots: slots }))
+  }
+})

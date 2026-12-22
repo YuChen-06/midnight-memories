@@ -5,7 +5,7 @@ import { test } from 'node:test'
 const read = file => readFileSync(file, 'utf8')
 const pkg = JSON.parse(read('package.json'))
 const guides = ['README.md', 'README.zh-CN.md'].map(file => [file, read(file)])
-const worker = 'https://christmas.ychub.xyz/'
+const worker = 'https://tree.ychub.xyz/'
 const pages = 'https://yuchen-06.github.io/midnight-memories/'
 const screenshots = ['tree', 'collection', 'viewer', 'letter'].map(name => `docs/screenshots/${name}.webp`)
 
@@ -53,7 +53,7 @@ for (const [file, source] of guides) {
       assert.ok(publicUrl(url), 'Unexpected external URL')
     }
     for (const link of links) {
-      if (publicUrl(link)) continue
+      if (publicUrl(link) || link === 'deploy/README.md') continue
       assert.match(link, /^(?:README(?:\.zh-CN)?\.md|docs\/(?:[\w-]+\.md|screenshots\/[\w.-]+))$/)
       assert.ok(existsSync(link), `Missing local link in ${file}`)
     }
@@ -64,9 +64,10 @@ for (const [file, source] of guides) {
     assert.deepEqual(images, screenshots)
   })
 
-  test(`${file} presents the experience without setup or private deployment details`, () => {
-    assert.doesNotMatch(source, /```|~~~|\b(?:npm|npx|pnpm|yarn|wrangler|git clone|cp -R|CTM_CONTENT)\b/i)
-    assert.doesNotMatch(source, /\b(?:pin|softgate|privateBuild|dist(?:-personal|-sample)?|deploy)\b|(?:private(?:\.example)?|public)\/|\.env\b|部署|口令|密码/i)
+  test(`${file} presents the experience without private deployment details`, () => {
+    assert.doesNotMatch(source, /```|~~~|\b(?:npx|pnpm|yarn|wrangler|git clone|cp -R|CTM_CONTENT)\b/i)
+    assert.match(source, /npm ci.*npm run dev -- --mode demo/)
+    assert.doesNotMatch(source.replace('deploy/README.md', ''), /\b(?:pin|softgate|privateBuild|dist(?:-personal|-sample)?|deploy)\b|(?:private(?:\.example)?|public)\/|\.env\b|部署|口令|密码/i)
     assert.doesNotMatch(source, /skip[ -]?intro|跳过(?:开场|片头|入场|序章)/i)
     assert.doesNotMatch(source, /\bMemories\b|pinch to choose|捏合选中|食指指向挂饰/)
     assert.match(source, /Tab.*Enter|Tab.*Enter/)
@@ -81,14 +82,16 @@ test('the public workflow deploys the Pages build only', () => {
 })
 
 test('Demo Wrangler config contains no private deployment settings', () => {
-  const source = read('wrangler.jsonc')
+  assert.ok(!existsSync('wrangler.jsonc'))
+  const source = read('wrangler.tree.jsonc')
   let config
   try {
     config = JSON.parse(source)
   } catch {
     assert.fail('Invalid Demo Wrangler config')
   }
-  assert.ok(!/"(?:routes?|account_id|zone_id|vars|secrets)"\s*:|https?:\/\//i.test(source), 'Private deployment settings')
-  assert.ok(config.workers_dev === true)
+  assert.ok(!/"(?:account_id|zone_id|vars|secrets)"\s*:|https?:\/\//i.test(source), 'Private deployment settings')
+  assert.ok(config.workers_dev === false && config.preview_urls === false)
+  assert.deepEqual(config.routes, [{ pattern: new URL(worker).hostname, custom_domain: true }])
   assert.ok(config.assets?.directory === './dist-demo')
 })

@@ -78,9 +78,9 @@ Still images remain visible until explicit muted inline playback starts. End, fa
 
 `npm run dev` selects the synthetic demo by default. Only the development server reads `CTM_CONTENT` from the ignored `.env.local`. It accepts `sample` and `personal`. Preview and release builds ignore this preference. Vite environment injection stays off. No query parameter or client-side switch can select private content.
 
-`pages` emits the public mirror to `dist/`, while `demo` emits a separately inspected freeze to `dist-demo/`. Browser tests serve one artifact at `/` and `/midnight-memories/`. `primary` emits the gated synthetic candidate to `dist-primary/`. `personal` requires `private/config.ts` and `private/manifest.ts` and outputs `dist-personal/`. `sample` uses checked-in synthetic fixtures and `dist-sample/`. Public development blocks private source and personal output. The build rejects private imports outside personal mode. Personal and sample copy only the shared backdrop and icon from public media. They emit generic metadata, noindex and a crawler exclusion. These controls do not authorize requests.
+`pages` emits the public mirror to `dist/`, while `demo` emits a separately inspected freeze to `dist-demo/`. Browser tests serve one artifact at `/` and `/midnight-memories/`. `primary` emits the gated application shell to `dist-primary/`, with an optional approved album staged only by the Primary release script. `personal` requires `private/config.ts` and `private/manifest.ts` and outputs `dist-personal/`. `sample` uses checked-in synthetic fixtures and `dist-sample/`. Public development blocks private source and personal output. The build rejects private imports outside personal mode. Personal and sample copy only the shared backdrop and icon from public media. They emit generic metadata, noindex and a crawler exclusion. These controls do not authorize requests.
 
-Cloudflare Static Assets serves the primary site. The personal and sample Workers invoke `deploy/missing.js` only on misses, preventing immutable 404 responses under `/versioned/`. There are no deep links. The VPS backup verifies the same personal output by SHA-256 and switches `current` atomically. See [deployment](../deploy/README.md).
+Cloudflare Static Assets serves the Primary site behind the Worker session gate. A configured Primary content package is staged under `/primary-content/` only after authorization, and the static reader uses the same approved manifest. The public Pages mirror remains synthetic. The personal and sample Workers invoke `deploy/missing.js` only on misses, preventing immutable 404 responses under `/versioned/`. There are no deep links. The VPS backup is a separate, opt-in path and must not be treated as the Primary origin. See [deployment](../deploy/README.md).
 
 `npm run build:demo` reports current raw and gzip sizes. Vite splits Three core and renderer from the application entry. Native dynamic imports fetch optional UI and CSS. The demo omits the gate module. `build:sample` defers the scene until unlock.
 
@@ -88,7 +88,7 @@ Workers uses `public/_headers` for HTML, mutable media and future JSON manifests
 
 ## Content contract
 
-`src/content/manifest.ts` defines `Manifest`, `MemoryGroup` and the discriminated `Memory` union. Use unique IDs, existing group IDs, nonempty groups and valid calendar dates. The viewer tries `medium`, then the Live Photo still `photoSrc` when present, then `image`. The full-size button can bypass the preview. Imported files receive content hashes under `/versioned/`. Browser-supported JPEG, PNG, WebP and AVIF can be used directly. Convert HEIC offline.
+`src/content/manifest.ts` defines `Manifest`, `MemoryGroup` and the discriminated `Memory` union. Use unique IDs, existing group IDs, nonempty groups and valid calendar dates. The tree uses the thumbnail for the initial ornament. Opening a memory requests its highest approved web image directly, while retaining the thumbnail during the transition. The optional `aspectRatio` keeps paper, gallery cards and the reader frame proportional. A failed full image may fall back to `medium` or the approved Live Photo still. There is no normal intermediate “view original” step. Imported files receive content hashes under `/versioned/`. Browser-supported JPEG, PNG, WebP and AVIF can be used directly. Convert HEIC offline.
 
 The checked-in WebPs include a separate 192px thumbnail and 768px illustration for each demo story. The public story set contains no Apple media.
 
@@ -96,14 +96,25 @@ The checked-in WebPs include a separate 192px thumbnail and 768px illustration f
 
 Keep `public/` entirely synthetic. For future personal authoring, copy `private.example` to `private` only if the latter does not exist. Edit the ignored `config.ts` and `manifest.ts`, keeping `privateBuild` true. Configure letter, licensed music and optional gate there. Enforce authorization on both the site and media origin. A client-side PIN, crawler exclusion and hidden URLs offer no access control.
 
-```text
-npm run personal:media -- prepare --input /outside/repo [--motion] [--output private/media] [--draft private/manifest.draft.ts]
+Run the local planner first. It lists relative names and full SHA-256 hashes, deduplicates identical files, reports candidates and shows the proposed pairs. Keep this output and the confirmation file offline. A dry run creates no files or directories.
+
+```sh
+npm run personal:media -- prepare --input /outside/repo --motion --dry-run
+npm run personal:media -- prepare --input /outside/repo --motion --pairs /outside/pairs.json
 ```
 
-Review draft dates (UTC file modification time), groups, titles, notes and featured flags before merging. ImageMagick strips metadata from WebP derivatives and caps long edges at 320, 960 and 2400 pixels. `--motion` preserves original MOV or MP4 bytes and the matching JPEG for MOV pairs. Verify the actual pairing, rights and metadata before use. Original files can include GPS coordinates. Withhold sensitive originals. Keep private media, URLs and credentials outside Git.
+Omit `--motion` for stills alone. With it, MOV and MP4 files can be imported even from a directory containing only movies. ImageMagick handles stills. Movies require FFmpeg and ffprobe. Optional ExifTool reads the still’s `ContentIdentifier` locally. ffprobe reads `com.apple.quicktime.content.identifier` from the movie. A unique one-to-one match confirms a Live Photo across filenames and directories. The identifiers stay out of the draft and derivatives.
 
-`tools/personal-media.mjs` is a local-only Node CLI. It calls the installed ImageMagick binary, refuses symlinks and unsupported input, writes content-hashed WebP variants, and never overwrites an existing draft. The generated draft stays outside the public module graph until the user edits and places it in the ignored Personal directory.
+Matching stems and the case-insensitive `_HEVC` and `_LivePhoto` suffixes only suggest candidates for review. When identifiers are missing, including when ExifTool is unavailable, confirm known pairs with the optional `--pairs` file. Supply a JSON array such as `[{"still":"<still SHA-256>","video":"<movie SHA-256>"}]`, replacing both placeholders with the full 64 lowercase hex digits from the dry run. Duplicate claims, missing hashes, ambiguous identifiers and contradictory confirmations stop preparation before conversion. Unconfirmed candidates and orphaned components remain separate.
+
+- A confirmed `live-photo` uses the full WebP as `photoSrc` and a silent H.264 MP4 as `videoSrc`. These derivatives play through native video.
+- Every independent `motion-video` gets its own WebP posters from its first video frame and an H.264 MP4 with AAC audio when present. A same-name still keeps its own `image` entry.
+- WebP variants cap the long edge at 320, 960 and 2400 pixels. The tool strips source metadata, checks WebP chunks and inspects MP4 tags, chapters and tracks. It never copies originals. Review the visible content, audio and rights before use.
+
+Keep the output and draft outside the input tree. Defaults are `--output private/media` and `--draft private/manifest.draft.ts`. Cached names include the conversion version, source and derivative SHA-256 hashes and variant. Reuse verifies the file type, checksum and metadata. Resolve corrupt or conflicting entries locally or choose a fresh output directory. Existing drafts are never overwritten.
+
+Review filename-derived titles, groups and notes, and select at least one featured memory per group before merging into the ignored manifest. Dates are omitted. Add known calendar dates manually. File modification times play no role in the import. Keep media, URLs and credentials outside Git.
 
 `npm run personal:check` builds the Personal output first, then checks the private directory marker, symlink boundary, empty local images and unsafe HTTP configuration URLs. The runtime still validates the complete Manifest before mounting the scene. Remote media must use HTTPS and anonymous CORS.
 
-The media tool runs locally. A generated JPEG and MOV can exercise the SDK but cannot validate the metadata of an iPhone export.
+The pipeline tests use synthetic stills and movies. They do not validate a physical device’s export or Apple SDK playback.

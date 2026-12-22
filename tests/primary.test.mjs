@@ -19,9 +19,10 @@ function fixture() {
     ASSETS: {
       async fetch(request) {
         calls.push(request)
-        const audio = request.url.endsWith('.mp3')
+        const video = request.url.endsWith('.mp4')
+        const audio = request.url.endsWith('.mp3') || video
         return new Response(audio ? 'abcdefghij' : 'synthetic', { headers: {
-          'Content-Type': audio ? 'audio/mpeg' : 'text/html', 'Cache-Control': 'public, immutable',
+          'Content-Length': audio ? '10' : '9', 'Content-Type': video ? 'video/mp4' : audio ? 'audio/mpeg' : 'text/html', 'Cache-Control': 'public, immutable',
         } })
       },
     },
@@ -55,9 +56,14 @@ test('anonymous requests get only a self-contained gate or a denial, never an as
   assert.match(gate.headers.get('Content-Security-Policy'), /default-src 'none'; script-src 'nonce-/)
   const html = await gate.text()
   assert.ok(!html.includes(code))
+  const title = readFileSync('index.html', 'utf8').match(/<title>(.+?)<\/title>/)[1]
+  assert.ok(html.includes('<title>' + title + '</title>') && html.includes('<h1>' + title + '</h1>'))
+  assert.doesNotMatch(html, /MIDNIGHT|冬夜来信/)
+  assert.match(html, /referrerPolicy: 'same-origin'/)
   assert.doesNotMatch(html, /<canvas|<audio|<script src|<img|hand-v1|assets\/|#fallback/)
   assert.equal(await (await get('/index.html', { method: 'HEAD' })).text(), '')
-  for (const path of ['/demo/snowfall.mp3', '/hand-v1/example.wasm', '/assets/app.js', '/robots.txt',
+  for (const path of ['/demo/snowfall.mp3', '/primary-content/content.json', '/primary-content/media/photo.webp',
+    '/hand-v1/example.wasm', '/assets/app.js', '/robots.txt',
     '/missing', '/%69ndex.html', '/star.svg']) {
     assert.equal((await get(path, { headers: { Range: 'bytes=0-2' } })).status, 401)
     assert.equal((await get(path, { method: 'HEAD' })).status, 401)
@@ -93,6 +99,7 @@ test('only exact same-origin POST and six ASCII digits can issue sessions', asyn
     assert.equal((await get(path)).status, 405)
     assert.equal((await get(path, { method: 'POST' })).status, 403)
     assert.equal((await get(path, { method: 'POST', headers: { Origin: 'https://other.invalid' } })).status, 403)
+    assert.equal((await get(path, { method: 'POST', headers: { Origin: 'null' } })).status, 403)
     assert.equal((await get(path + '?query', post)).status, 403)
   }
   for (const [options, expected] of [
@@ -129,7 +136,10 @@ test('session survives refresh, is origin-bound, expires, rejects tampering and 
   assert.equal(logout.status, 204)
   assert.ok(logout.headers.get('Set-Cookie').endsWith('Max-Age=0'))
   context.mock.timers.tick(1800_000)
-  assert.equal((await get('/star.svg', { headers })).status, 401)
+  for (const url of ['/star.svg', '/primary-content/content.json', '/primary-content/media/movie.mp4',
+    '/read', '/reader-session.js', '/score-2.mp3', '/score.mp3']) {
+    assert.equal((await get(url, { headers })).status, 401)
+  }
   assert.equal(calls.length, 3)
 })
 
@@ -138,6 +148,11 @@ test('authorized audio supports single ranges including suffixes and unsatisfiab
   const Cookie = (await get('/api/unlock', post)).headers.get('Set-Cookie').split(';')[0]
   for (const [Range, expected, content] of [['bytes=2-4', '2-4', 'cde'], ['bytes=7-', '7-9', 'hij'],
     ['bytes=-2', '8-9', 'ij'], ['bytes=3-14', '3-9', 'defghij'], ['bytes=10-', '*', '']]) {
+    const video = await get('/primary-content/media/clip.mp4', { headers: { Cookie, Range } })
+    assert.equal(video.status, content ? 206 : 416)
+    assert.equal(video.headers.get('Content-Range'), 'bytes ' + expected + '/10')
+    if (content) assert.equal(video.headers.get('Content-Type'), 'video/mp4')
+    assert.equal(await video.text(), content)
     const response = await get('/demo/snowfall.mp3', { headers: { Cookie, Range } })
     assert.equal(response.status, content ? 206 : 416)
     assert.equal(response.headers.get('Content-Range'), 'bytes ' + expected + '/10')
@@ -178,16 +193,31 @@ test('maintenance recovery serves no assets even with a session', async () => {
 test('session time and the score require authorization and expire together', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   const { get, env } = fixture()
-  const paths = ['/api/session', '/score.mp3', '/score.json']
+  const paths = ['/api/session', '/score.mp3', '/score-2.mp3', '/score.json', '/read', '/primary-content/content.json',
+    '/primary-content/media/sample.webp', '/primary-content/media/movie.mp4']
   for (const path of paths) assert.equal((await get(path)).status, 401)
   const Cookie = (await get('/api/unlock', post)).headers.get('Set-Cookie').split(';')[0]
   const auth = { headers: { Cookie } }
   env.ASSETS.fetch = async request => request.url.endsWith('.json') ? Response.json({ title: 'Snow' }) :
-    new Response('synthetic', { headers: { 'Content-Type': 'audio/mpeg' } })
+    new Response('synthetic', { headers: { 'Content-Type': 'audio/mpeg', 'Content-Length': '9' } })
   assert.deepEqual(await (await get(paths[0], auth)).json(), { remaining: 1800, title: 'Snow' })
   t.mock.timers.tick(1200_000)
   assert.equal((await (await get(paths[0], auth)).json()).remaining, 600)
   assert.equal((await get(paths[1], { headers: { Cookie, Range: 'bytes=1-3' } })).status, 206)
   t.mock.timers.tick(600_000)
   for (const path of paths) assert.equal((await get(path, auth)).status, 401)
+})
+
+test('staged session advertises a protected album only to an authorized client', async t => {
+  globalThis.MM_MEDIA_SIZES = { '/primary-content/content.json': 32 }
+  t.after(() => { delete globalThis.MM_MEDIA_SIZES })
+  const { default: staged } = await import('../deploy/primary/worker.js?staged')
+  const { env, get } = fixture()
+  const Cookie = (await get('/api/unlock', post)).headers.get('Set-Cookie').split(';')[0]
+  const url = origin + '/api/session'
+  env.ASSETS.fetch = async () => new Response(null, { status: 404 })
+  assert.equal((await staged.fetch(new Request(url), env)).status, 401)
+  const session = await staged.fetch(new Request(url, { headers: { Cookie } }), env)
+  assert.equal((await session.json()).album, true)
+  assert.equal((await (await get('/api/session', { headers: { Cookie } })).json()).album, undefined)
 })

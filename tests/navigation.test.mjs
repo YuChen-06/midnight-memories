@@ -54,7 +54,7 @@ test('Escape closes only the top layer and restores the collection page', () => 
   assert.equal(nav.openPhoto(50), nav.photos[0])
   nav.back()
   assert.equal(nav.state, 'group-active')
-  assert.deepEqual(nav.pagePhotos, page)
+  assert.deepEqual(nav.pagePhotos, nav.photos.slice(0, nav.pageSize))
   nav.back()
   nav.settle()
   assert.equal(nav.state, 'tree')
@@ -131,4 +131,36 @@ test('a short final page loads only on demand and going back restores the first 
   assert.equal(nav.turnPage(1), false)
   assert.equal(nav.turnPage(-1), true)
   assert.deepEqual(nav.pagePhotos, first)
+})
+
+test('detail navigation follows the selected card across both page boundaries', () => {
+  for (const length of [0, 1, 9, 10, 11, 16, 20, 21]) {
+    const memories = demo.memories.slice(0, length).map(m => ({ ...m, groupId: snow.id }))
+    const nav = new Navigation({ groups: [snow], memories })
+    nav.toggle(snow)
+    if (!length) {
+      assert.equal(nav.openPhoto(0), undefined)
+      assert.equal(nav.photo, undefined)
+      continue
+    }
+    for (const n of [0, 9, 10, 9, -1, length]) {
+      const actual = nav.openPhoto(n)
+      assert.equal(actual, memories[(n + length) % length])
+      assert.equal(nav.pagePhotos[nav.photo % nav.pageSize], actual)
+      nav.back()
+      assert.ok(nav.pagePhotos.includes(actual))
+    }
+  }
+})
+
+test('tree slot order is independent of covers and opens the owning group', () => {
+  const nav = new Navigation({ ...demo, treeSlots: ['demo-16', 'demo-3'] })
+  assert.equal(nav.openPhoto(0).id, 'demo-16')
+  assert.equal(nav.photo, 5)
+  assert.equal(nav.photos.length, 10)
+  nav.back()
+  assert.equal(nav.openPhoto(1).id, 'demo-3')
+  assert.equal(nav.photo, 2)
+  nav.back()
+  assert.equal(nav.state, 'tree')
 })

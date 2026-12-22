@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "midnight-memories-tree-public",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "tree.ychub.xyz",
+      "custom_domain": true
+    }
+  ],
+  "assets": {
+    "directory": "./dist-demo",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/",
+      "/index.html",
+      "/read",
+      "/read.html",
+      "/demo/snowfall.mp3",
+      "/demo/03.mp4",
+      "/demo/06.mp4"
+    ]
+  },
+  "main": "./deploy/tree-worker.js"
+}

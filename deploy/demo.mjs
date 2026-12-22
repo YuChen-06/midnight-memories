@@ -1,13 +1,13 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstatSync, readFileSync, readdirSync } from 'node:fs'
-import { setTimeout as delay } from 'node:timers/promises'
+import { isDeepStrictEqual } from 'node:util'
 import { reader } from '../tools/reader.ts'
 import { handAssets } from '../tools/hand-assets.ts'
 
 const worker = 'christmas-tree-memory-demo'
 const hostname = 'christmas.ychub.xyz'
-const config = 'wrangler.jsonc'
+const config = 'wrangler.tree.jsonc'
 const versionPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const read = file => readFileSync(file, 'utf8')
@@ -17,10 +17,15 @@ function requireCheck(condition, reason) {
 }
 
 export function verifyConfig(value) {
-  requireCheck(value.name === worker && value.assets?.directory === './dist-demo' &&
-    Object.keys(value.assets).length === 1 && value.workers_dev === true &&
-    Object.keys(value).every(key => ['name', 'compatibility_date', 'assets', 'previews', 'workers_dev'].includes(key)) &&
-    !Object.keys(value.previews ?? {}).length, 'Unexpected Worker settings')
+  requireCheck(isDeepStrictEqual(value, {
+    $schema: './node_modules/wrangler/config-schema.json',
+    name: 'midnight-memories-tree-public', compatibility_date: '2026-12-01',
+    workers_dev: false, preview_urls: false,
+    routes: [{ pattern: 'tree.ychub.xyz', custom_domain: true }],
+    main: './deploy/tree-worker.js',
+    assets: { directory: './dist-demo', binding: 'ASSETS',
+      run_worker_first: ['/', '/index.html', '/read', '/read.html', '/demo/snowfall.mp3', '/demo/03.mp4', '/demo/06.mp4'] },
+  }), 'Unexpected public Worker settings')
 }
 
 export function verifyMapping(domains, versions) {
@@ -33,8 +38,12 @@ export function verifyMapping(domains, versions) {
 
 export function inspectDemo(root = 'dist', target = 'pages') {
   requireCheck(['pages', 'demo', 'primary'].includes(target), 'Unknown target')
-  requireCheck(sha(read('src/content/demo.ts')) === 'aa20a0ad7507e8a7a93bbf2f38eee729867c7b7a8e03d1bf5ca48f65acbeee06' &&
-    sha(read('src/content/experience.ts')) === 'fcb75ec9c8e5a7bce1622d26ef96422529874654737460d619aeaf14e71390f5', 'Unreviewed demo content')
+  requireCheck(sha(read('src/content/demo.ts')) === '9de9444154fc3ad0cc0fe945b9226c9c0e17ab68815a970e917e0c8076121a04' &&
+    sha(read('src/content/experience.ts')) === '848d39ac9eefc4566faa5fc2680d7a3015725c309f4dcc0383cc6d7191d9346f', 'Unreviewed demo content')
+  const clips = new Map([
+    ['demo/03.mp4', 'bf2e2d987c4929a930860b37bcfdc02999f86b2acab7e679f5a3c49d0d85ca42'],
+    ['demo/06.mp4', 'c143614a18934c2cfbc4de716a4af72309f179b1371c6aa4b6fbbeaede8b2c09'],
+  ])
   const files = new Map()
   let protectedReference = false
   const media = createHash('sha256')
@@ -48,7 +57,9 @@ export function inspectDemo(root = 'dist', target = 'pages') {
     requireCheck(lstatSync(file).isFile(), 'Unexpected directory or link')
     const bytes = readFileSync(file)
     requireCheck(bytes.length, 'Empty file')
-    if (path.startsWith('hand-v1/')) {
+    if (clips.has(path)) {
+      requireCheck(sha(bytes) === clips.get(path), 'Unreviewed demo movie')
+    } else if (path.startsWith('hand-v1/')) {
       requireCheck(handAssets.get(path.slice(8)) === sha(bytes), 'Unreviewed hand asset')
     } else if (/^(demo\/\d\d(-sm)?\.webp|demo\/snowfall\.mp3|star\.svg|midnight\.webp)$/.test(path)) {
       media.update(path).update(bytes)
@@ -56,7 +67,7 @@ export function inspectDemo(root = 'dist', target = 'pages') {
       requireCheck(/^(index\.html|read\.html|_headers|robots\.txt|font-licenses\.txt|three-license\.txt|assets\/(?:hand\.worker|[\w-]+)-[\w-]{8}\.(js|css|woff2?))$/.test(path), 'Unexpected public file')
       if (/\.(html|css|js)$/.test(path) || path === '_headers') {
         let text = bytes.toString()
-        protectedReference ||= /score\.(?:mp3|json)|\/api\/session/i.test(text)
+        protectedReference ||= /score(?:-2)?\.(?:mp3|json)|\/api\/(?:session|logout)|primary-content\//i.test(text)
         if (/^assets\/LivePhotoPlayer-[\w-]{8}\.js$/.test(path)) {
           text = text.replace(/https:\/\/cdn\.apple-livephotoskit\.com\/lpk\/1\/livephotoskit\.js(?=["'`])/, '')
         }
@@ -71,6 +82,7 @@ export function inspectDemo(root = 'dist', target = 'pages') {
     }
     files.set(path, sha(bytes))
   }
+  for (const file of clips.keys()) requireCheck(files.has(file), 'Missing demo movie')
   requireCheck(media.digest('hex') === '5d8eb88149265010e013dbdf8aa3e8864c50bff447adcf4af2f277bc0a5a7c7e', 'Unreviewed demo media')
   const html = read(`${root}/index.html`)
   for (const file of handAssets.keys()) requireCheck(files.has(`hand-v1/${file}`), 'Missing hand asset')
@@ -104,26 +116,6 @@ function run(command, args, input) {
 const wrangler = (...args) => run('node_modules/.bin/wrangler', [...args, '-c', config])
 const git = (...args) => run('git', args).trim()
 
-function status(account) {
-  verifyConfig(JSON.parse(read(config)))
-  const token = JSON.parse(wrangler('auth', 'token', '--json')).token
-  const domains = JSON.parse(run('curl', ['--fail', '--silent', '--http1.1', '--max-time', '20', '--retry', '3',
-    '--retry-all-errors', '-H', '@-', `https://api.cloudflare.com/client/v4/accounts/${account}/workers/domains?hostname=${hostname}`],
-  `Authorization: Bearer ${token}\n`))
-  requireCheck(domains.success, 'Domain lookup failed')
-  const deployment = JSON.parse(wrangler('deployments', 'status', '--json'))
-  return verifyMapping(domains.result, deployment.versions)
-}
-
-async function retry(action) {
-  for (let attempt = 0; ; attempt++) {
-    try { return await action() } catch (error) {
-      if (attempt === 4) throw error
-      await delay(3000)
-    }
-  }
-}
-
 export function withoutEdgeScripts(html) {
   return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, tag =>
     /static\.cloudflareinsights\.com\/beacon\.min\.js|\/cdn-cgi\/challenge-platform\//.test(tag) ? '' : tag)
@@ -152,16 +144,8 @@ async function main() {
     console.log(record, 'dry runs passed')
     return
   }
-  const identity = await retry(() => JSON.parse(wrangler('whoami', '--json')))
-  requireCheck(identity.loggedIn && identity.accounts.length === 1 && identity.tokenPermissions.includes('workers_scripts:write'), 'Unverified account or permissions')
-  const account = identity.accounts[0].id
-  process.env.CLOUDFLARE_ACCOUNT_ID = account
-  const stable = await retry(() => status(account))
-  const rollback = await retry(() => JSON.parse(wrangler('versions', 'view', stable, '--json')))
-  const versions = await retry(() => JSON.parse(wrangler('versions', 'list', '--json')))
-  requireCheck(rollback.id === stable && !rollback.resources.bindings.length &&
-    versions.slice(0, 99).some(version => version.id === stable), 'Rollback version unavailable or unexpected bindings')
-  console.log(worker, hostname, 'stable static version', stable)
+  const { status } = await import('./tree.mjs')
+  console.log(await status())
 }
 
 if (import.meta.main) main().catch(error => {

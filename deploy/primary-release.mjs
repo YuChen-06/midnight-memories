@@ -8,7 +8,9 @@ import { Writable } from 'node:stream'
 import { isDeepStrictEqual } from 'node:util'
 import { inventory, verifyMapping, withoutEdgeScripts } from './demo.mjs'
 
+import { reader } from '../tools/reader.ts'
 import { stageTrack, trackRecord } from './primary-track.mjs'
+import { contentRecord, stageContent } from '../tools/primary-content.mjs'
 
 const config = 'wrangler.primary.jsonc'
 const recoveryConfig = 'deploy/primary/maintenance.jsonc'
@@ -44,6 +46,9 @@ function validateConfig() {
 
 function snapshot() {
   const artifact = inventory('primary')
+  check(!lstatSync('dist-primary/primary-content', { throwIfNoEntry: false }),
+    'Primary content exists outside the frozen input')
+  if (process.env.MM_PRIMARY_CONTENT) check(process.env.MM_PRIMARY_AUDIO, 'Protected content requires the reviewed track')
   const sources = createHash('sha256')
   const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--',
     config, 'deploy/primary', 'deploy/primary-release.mjs', 'deploy/primary-track.mjs', 'deploy/demo.mjs', 'tools', 'src', 'public',
@@ -52,7 +57,12 @@ function snapshot() {
     check(lstatSync(file).isFile(), 'Invalid Primary source')
     sources.update(file + '\0').update(createHash('sha256').update(readFileSync(file)).digest())
   }
-  return { ...artifact, track: trackRecord(process.env.MM_PRIMARY_AUDIO) ?? null, sources: sources.digest('hex') }
+  return {
+    ...artifact,
+    track: trackRecord(process.env.MM_PRIMARY_AUDIO) ?? null,
+    content: contentRecord(process.env.MM_PRIMARY_CONTENT),
+    sources: sources.digest('hex'),
+  }
 }
 
 function fingerprint(record) {
@@ -180,7 +190,7 @@ function versionId(output) {
   return matches[0][1]
 }
 
-async function verifySite(request, pin) {
+async function verifySite(request, pin, record) {
   async function probe(path, status, options) {
     const response = await request(origin + path, { ...options, redirect: 'error', cache: 'no-store',
       signal: AbortSignal.timeout(20000) })
@@ -192,7 +202,7 @@ async function verifySite(request, pin) {
   check(gate.includes('/api/unlock') && !/<canvas|<audio|assets\//i.test(gate), 'Primary gate unavailable')
   const html = read('dist-primary/index.html')
   const entry = html.match(/src="\.\/(assets\/index-[\w-]+\.js)"/)[1]
-  for (const path of ['/' + entry, '/score.mp3', '/score.json', '/demo/snowfall.mp3', '/hand-v1/hand_landmarker.task', '/read.html']) {
+  for (const path of ['/' + entry, '/score.mp3', '/score-2.mp3', '/score.json', '/demo/snowfall.mp3', '/hand-v1/hand_landmarker.task', '/read.html', '/primary-content/content.json', '/reader-session.js']) {
     await probe(path, 401)
   }
   const unlocked = await probe('/api/unlock', 204, { method: 'POST', headers: { Origin: origin }, body: await pin() })
@@ -205,6 +215,29 @@ async function verifySite(request, pin) {
     check(withoutEdgeScripts(page) === withoutEdgeScripts(html) &&
       await (await probe('/' + entry, 200, { headers })).text() === read('dist-primary/' + entry),
     'Live application differs from the frozen Primary release')
+    if (record.content) {
+      const session = await (await probe('/api/session', 200, { headers })).json()
+      check(session.album === true && session.remaining > 0 && session.remaining <= 1800, 'Protected album unavailable')
+      const file = join(process.env.MM_PRIMARY_CONTENT, 'content.json')
+      const album = json(file)
+      check(await (await probe('/primary-content/content.json', 200, { headers })).text() === read(file),
+        'Live album differs from approved content')
+      const reading = await (await probe('/read', 200, { headers })).text()
+      check(withoutEdgeScripts(reading) === withoutEdgeScripts(reader(album)), 'Static reader differs from the approved album')
+      for (const item of album.manifest.memories) {
+        for (const path of [item.thumbnail, item.medium, item.image].filter(Boolean)) {
+          await probe(path, 401, { method: 'HEAD' })
+          await probe(path, 200, { headers, method: 'HEAD' })
+        }
+        if (item.videoSrc) {
+          await probe(item.videoSrc, 401, { method: 'HEAD' })
+          const clip = await probe(item.videoSrc, 206, { headers: { ...headers, Range: 'bytes=0-3' } })
+          check(clip.headers.get('content-type')?.startsWith('video/mp4') &&
+            (await clip.arrayBuffer()).byteLength === 4, 'Movie range unavailable')
+        }
+      }
+    }
+    for (const path of record.track?.next ? ['/score.mp3', '/score-2.mp3'] : record.track ? ['/score.mp3'] : []) await probe(path, 206, { headers: { ...headers, Range: 'bytes=0-3' } })
   } finally {
     const logout = await probe('/api/logout', 204, { method: 'POST', headers: { ...headers, Origin: origin } })
     check(/Max-Age=0$/.test(logout.headers.get('set-cookie')), 'Logout verification failed')
@@ -229,14 +262,26 @@ export async function release(args, { run = wrangler, request = fetch, pin = hid
   // Recovery must still work with a missing or damaged local build.
   const record = action === 'rollback' ? undefined : inspect()
   function withAssets(command) {
-    if (!record?.track) return command([])
+    if (!record?.track && !record?.content) return command([])
     const dir = mkdtempSync(join(tmpdir(), 'primary-assets-'))
     try {
       const assets = join(dir, 'dist')
       cpSync('dist-primary', assets, { recursive: true })
       check(isDeepStrictEqual(inventory('primary'), inventory('primary', assets)), 'Staged asset mismatch')
-      stageTrack(process.env.MM_PRIMARY_AUDIO, assets, record.track)
-      return command(['--assets', assets])
+      if (record.track) stageTrack(process.env.MM_PRIMARY_AUDIO, assets, record.track)
+      const sizes = { '/score.mp3': lstatSync(join(assets, 'score.mp3')).size }
+      if (record.track?.next) sizes['/score-2.mp3'] = lstatSync(join(assets, 'score-2.mp3')).size
+      if (record.content) {
+        check(isDeepStrictEqual(record.content, stageContent(process.env.MM_PRIMARY_CONTENT, assets)),
+          'Staged Primary content mismatch')
+        const album = json(join(assets, 'primary-content/content.json'))
+        for (const path of ['/primary-content/content.json', ...album.manifest.memories.map(m => m.videoSrc).filter(Boolean)]) {
+          sizes[path] = lstatSync(join(assets, path)).size
+        }
+        writeFileSync(join(assets, 'read.html'), reader(album))
+        cpSync('deploy/primary/reader-session.js', join(assets, 'reader-session.js'))
+      }
+      return command(['--assets', assets, '--define', 'MM_MEDIA_SIZES:' + JSON.stringify(sizes)])
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -258,6 +303,9 @@ export async function release(args, { run = wrangler, request = fetch, pin = hid
     check(isDeepStrictEqual(record, json(freeze)), 'Primary freeze mismatch. Repeat dry-run after review.')
   }
 
+  if (record?.content && ['upload', 'deploy'].includes(action)) {
+    check(process.env.MM_APPROVED_DIGEST === record.content.digest, 'Author approval missing or content changed')
+  }
   const remote = cloud(run, request, ['stage-maintenance', 'upload', 'deploy', 'rollback'].includes(action))
   const stable = await remote.current()
   const active = remote.view(stable)
@@ -303,7 +351,7 @@ export async function release(args, { run = wrangler, request = fetch, pin = hid
   if (action === 'verify') {
     check(!id || id === stable, 'Expected candidate is not live')
     candidate(active)
-    await verifySite(request, pin)
+    await verifySite(request, pin, record)
     unchanged()
     check(await remote.current() === stable, 'Production changed during verification')
     return { action, verified: stable }

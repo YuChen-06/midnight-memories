@@ -11,8 +11,8 @@ export const author = {
   accent: '#f8d493',
   copy: {
     letterTitle: '一封信',
-    letterHint: '有一封信，给你',
-    letterAction: '拆开这封信',
+    letterHint: '信',
+    letterAction: '打开信',
   },
 } as const
 
@@ -23,8 +23,8 @@ type Photo = Omit<ImageMemory, 'type' | 'note' | 'featured'> & { note?: string; 
 )
 
 export function defineAlbum(input: { groups: Manifest['groups']; memories: Photo[] }): Manifest {
-  const memories = input.memories.map((photo, index): Memory => {
-    const { note = '', featured = index === 0 } = photo
+  const memories = input.memories.map((photo): Memory => {
+    const { note = '', featured = false } = photo
     if (photo.type === 'motion-video') return { ...photo, note, featured }
     if (photo.type !== 'live-photo') return { ...photo, note, featured, type: photo.type ?? 'image' }
     const { photoSrc, videoSrc, photoTime, ...still } = photo

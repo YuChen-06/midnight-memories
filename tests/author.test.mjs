@@ -7,7 +7,7 @@ import { createOrnaments } from '../src/scene/ornaments/ornaments.ts'
 
 const groups = [{ id: 'snow', title: '冬景', icon: 'snow' }]
 const lake = {
-  id: 'lake', groupId: 'snow', title: '湖面', date: '2024-02-29',
+  id: 'lake', groupId: 'snow', title: '湖面', date: '2024-02-29', featured: true,
   thumbnail: './lake-small.webp', image: './lake.webp',
 }
 const album = (...memories) => defineAlbum({ groups, memories })
@@ -15,8 +15,8 @@ const album = (...memories) => defineAlbum({ groups, memories })
 test('shared copy is independent of album, letter and track selection', () => {
   assert.equal(author.title, 'Merry Christmas')
   assert.equal(author.language, 'zh-CN')
-  assert.equal(author.copy.letterHint, '有一封信，给你')
-  assert.equal(author.copy.letterAction, '拆开这封信')
+  assert.equal(author.copy.letterHint, '信')
+  assert.equal(author.copy.letterAction, '打开信')
   const empty = defineExperience({ privateBuild: true })
   assert.equal(empty.letter.enabled, false)
   assert.equal(empty.music.enabled, false)
@@ -60,6 +60,13 @@ test('authoring rejects missing media, invalid dates, duplicate IDs and unknown 
     assert.throws(() => album({ ...lake, ...change }))
   }
   assert.throws(() => album(lake, lake), /duplicate memory/)
+})
+
+test('dates may be intentionally unknown and every group needs an explicit representative', () => {
+  const unknown = album({ ...lake, date: undefined })
+  assert.equal(unknown.memories[0].date, undefined)
+  assert.throws(() => defineAlbum({ groups, memories: [{ ...lake, featured: false }] }), /featured/)
+  assert.equal(album({ ...lake, featured: true }).memories[0].featured, true)
 })
 
 test('only a missing Live Photo movie becomes a still before strict runtime validation', () => {

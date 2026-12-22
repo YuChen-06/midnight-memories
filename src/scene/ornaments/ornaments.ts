@@ -3,7 +3,9 @@ import {
   BoxGeometry, MathUtils, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, Texture, TubeGeometry,
   Vector3, type PerspectiveCamera,
 } from 'three'
+import { hangingPrints } from '../../content/manifest.ts'
 import type { Manifest, Memory, MemoryGroup } from '../../content/manifest'
+import { createPreviews } from './previews.ts'
 import { iconPath } from '../../content/icons.ts'
 import { attachToRibbon, type RibbonAttachment } from '../ribbon/attachment.ts'
 
@@ -16,22 +18,27 @@ interface Thumbnail {
 function fitPrint(print: Mesh, image?: HTMLImageElement) {
   const frame = print.parent
   if (!frame) return
-  const ratio = image ? image.naturalWidth / image.naturalHeight || 1 : 1
+  const ratio = image ? image.naturalWidth / image.naturalHeight || 1 : print.parent?.userData.memory?.aspectRatio || 1
+  if (frame.userData) frame.userData.aspectRatio = ratio
   const width = Math.min(1, ratio)
   const height = Math.min(1, 1 / ratio)
   if (frame.userData.anchor) {
-    const paperHeight = height + width * .085
-    frame.scale.set(.72 * width * 1.05, .72 * paperHeight, .72)
+    const paperWidth = width * 1.02
+    const paperHeight = height * 1.02
+    frame.scale.set(.72 * paperWidth, .72 * paperHeight, .72)
     frame.position.y = -frame.scale.y / 2
-    print.scale.set(1 / 1.05, height / paperHeight, 1)
-    print.position.y = width * .0175 / paperHeight
+    print.scale.set(width / paperWidth, height / paperHeight, 1)
+    print.position.set(0, 0, .012)
   } else {
-    print.scale.set(.88 * width, .88 * height / 1.17, 1)
-    print.position.y = .063
+    // Gallery layout owns the frame's world-space aspect ratio. Keep the
+    // image almost edge-to-edge so the gallery does not add a second white
+    // board around an already corrected derivative.
+    print.scale.set(.975, .975, 1)
+    print.position.set(0, 0, .012)
   }
 }
 
-export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
+export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3, progressive = false) {
   const root = new Group()
   const plane = new PlaneGeometry()
   const stock = new PlaneGeometry()
@@ -55,8 +62,51 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
   glowColors.fill(1, 0, 3)
   glowGeometry.setAttribute('color', new Float32BufferAttribute(glowColors, 3))
   const textures = new Map<string, Thumbnail>()
-  const featured = manifest.memories.filter(memory => memory.featured)
-  const retained = new Set(featured.map(memory => memory.thumbnail))
+  const treeMemories = hangingPrints(manifest)
+  const retained = new Set(treeMemories.map(memory => memory.thumbnail))
+
+  const uploads = new Set<string>()
+  const previews = progressive ? createPreviews(manifest, url => {
+    if (textures.has(url)) uploads.add(url)
+  }) : undefined
+
+  function bind(entry: Thumbnail, image?: HTMLImageElement) {
+    const { material } = entry
+    material.map?.dispose()
+    if (!image) {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 128
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = '#10283c'
+      ctx.fillRect(0, 0, 128, 128)
+      ctx.font = '52px sans-serif'
+      ctx.fillStyle = '#ffdb8d'
+      ctx.textAlign = 'center'
+      ctx.fillText('↻', 64, 82)
+      material.map = new CanvasTexture(canvas)
+    } else material.map = new Texture(image)
+    material.map.colorSpace = SRGBColorSpace
+    material.map.needsUpdate = true
+    material.color.set(0xffffff)
+    material.needsUpdate = true
+    if (image) {
+      for (const print of entry.prints) fitPrint(print, image)
+      entry.prints.clear()
+    }
+  }
+
+  function flush() {
+    if (!previews) return
+    let count = 0
+    for (const url of uploads) {
+      uploads.delete(url)
+      const entry = textures.get(url)
+      const image = previews.ready.get(url)
+      if (!entry || (!image && !previews.failed.has(url))) continue
+      bind(entry, image)
+      if (++count === 5) break
+    }
+  }
 
   function thumbnail(url: string) {
     let entry = textures.get(url)
@@ -66,6 +116,10 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
     }
     const { material } = entry
     if (entry.pending || material.map) return entry
+    if (previews) {
+      if (previews.ready.has(url) || previews.failed.has(url)) uploads.add(url)
+      return entry
+    }
     const image = new Image()
     entry.pending = image
     image.crossOrigin = 'anonymous'
@@ -75,13 +129,7 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
       image.onload = image.onerror = null
       entry.pending = undefined
       if (typeof event === 'string' || event.type !== 'load') return
-      material.map = new Texture(image)
-      material.map.colorSpace = SRGBColorSpace
-      material.map.needsUpdate = true
-      material.color.set(0xffffff)
-      material.needsUpdate = true
-      for (const print of entry.prints) fitPrint(print, image)
-      entry.prints.clear()
+      bind(entry, image)
     }
     image.src = url
     return entry
@@ -92,12 +140,12 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
     const frame = new Mesh(stock, paper)
     if (anchor) frame.userData.anchor = anchor
     else frame.scale.y = 1.17
+    frame.userData.memory = memory
     const image = new Mesh(plane, material)
     image.position.z = .01
     frame.add(image)
     fitPrint(image, material.map?.image as HTMLImageElement | undefined)
     if (!material.map) prints.add(image)
-    frame.userData.memory = memory
     return frame
   }
 
@@ -120,6 +168,8 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
   }
 
   function dispose() {
+    previews?.dispose()
+    uploads.clear()
     retained.clear()
     release()
   }
@@ -153,20 +203,26 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
   }
 
   const attachments: RibbonAttachment[] = []
+  // Leave the front of the envelope clear along the middle ribbon turn.
+  const fullTree = manifest.groups.length === 12 && treeMemories.length >= 12
+  const badgeSlots = [.06, .187, .226, .274, .325, .392, .445, .571, .623, .752, .847, .882]
   const markers = manifest.groups.map((group, index) => {
     const badge = marker(group)
     const ratio = index / Math.max(1, manifest.groups.length - 1)
-    const fraction = .077 + .817 * ratio - .08 * Math.exp(-((ratio - .55) ** 2) / .04)
+    const fraction = fullTree ? badgeSlots[index] : .077 + .817 * ratio - .08 * Math.exp(-((ratio - .55) ** 2) / .04)
     attachments.push(attachToRibbon(path, fraction, badge.position))
     root.add(badge)
     return badge
   })
-  const anchors = [
+  const anchors = fullTree ? [
+    [.114, .17], [.198, .18], [.259, .44], [.176, .47], [.555, .33], [.627, .43],
+    [.678, .26], [.594, .27], [.799, .27], [.835, .27], [.891, .3], [.93, .27],
+  ] : [
     [.135, .23], [.276, .16], [.323, .16], [.414, .33], [.537, .19],
     [.584, .28], [.635, .28], [.667, .31], [.806, .34], [.949, .25],
   ]
-  const ornaments = featured.map((memory, index) => {
-    const slot = index * (anchors.length - 1) / Math.max(1, featured.length - 1)
+  const ornaments = treeMemories.map((memory, index) => {
+    const slot = index * (anchors.length - 1) / Math.max(1, treeMemories.length - 1)
     const start = Math.floor(slot)
     const [fraction, length] = anchors[start].map((value, axis) =>
       MathUtils.lerp(value, anchors[Math.ceil(slot)][axis], slot - start))
@@ -249,8 +305,8 @@ export function createOrnaments(manifest: Manifest, path: CatmullRomCurve3) {
     return ornaments.find(item => item.frame.userData.memory?.id === memory.id)?.frame
   }
   function preview(memory: Memory): HTMLImageElement | undefined {
-    const image = textures.get(memory.thumbnail)?.material.map?.image
+    const image = previews?.ready.get(memory.thumbnail) ?? textures.get(memory.thumbnail)?.material.map?.image
     return image instanceof HTMLImageElement ? image : undefined
   }
-  return { root, photo, markers, hits, update, find, preview, release, dispose }
+  return { root, photo, markers, previews, flush, hits, update, find, preview, release, dispose }
 }

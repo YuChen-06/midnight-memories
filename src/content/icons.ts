@@ -1,4 +1,17 @@
 const paths: Record<string, string> = {
+  starburst: 'M12 1l2.1 6.2L20 4.8l-3.1 5.7L23 12l-6.1 2.1 3.1 5.7-5.9-2.4L12 23l-2.1-5.6L4 19.8l3.1-5.7L1 12l6.1-1.5L4 4.8l5.9 2.4Z',
+  calendar: 'M5 3v3m14-3v3M3 9h18M5 5h14a2 2 0 0 1 2 2v12H3V7a2 2 0 0 1 2-2Zm3 8h2m4 0h2m-8 4h2m4 0h2',
+  burger: 'M3 10c0-9 18-9 18 0H3ZM3 16h18c0 4-2 5-5 5H8c-3 0-5-1-5-5ZM2 13l4-1 4 2 5-2 4 1 3-1M9 7h.3m4.7-1h.3',
+  microphone: 'M11 6a5 5 0 1 1 7 7 5 5 0 0 1-7-7Zm.5-.5 7 7M10 10 3 19l2 2 9-7M7 15l2 2',
+  rabbit: 'M4 17c-2-2 0-5 4-7L6 5C5 1 8 1 10 4l2 5c2-5 6-8 7-6s-2 6-4 8c5 2 5 7 3 10H7l2-3c-2 1-4 0-5-1Zm4-3h.3M13 20l2-3',
+  leaf: 'M20 4C11 4 5 8 5 15c0 3 2 5 5 5 7 0 11-7 10-16ZM4 20c3-5 7-8 13-10',
+  paw: 'M6 16c0-2 4-6 6-6s6 4 6 6c1 4-2 5-6 3-4 2-7 1-6-3ZM4 8a1.6 2.2-20 1 0 1.5 4A1.6 2.2-20 0 0 4 8Zm5-5a1.7 2.4 0 1 0 .1 4.8A1.7 2.4 0 0 0 9 3Zm6 0a1.7 2.4 0 1 0 .1 4.8A1.7 2.4 0 0 0 15 3Zm5 5a1.6 2.2 20 1 0-1.5 4A1.6 2.2 20 0 0 20 8Z',
+  camera: 'M4 7h4l2-2h4l2 2h4v12H4V7Zm8 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
+  cat: 'M5 9 4 4l5 3c2-1 4-1 6 0l5-3-1 5c1 2 1 5 0 7-1 3-4 4-7 4s-6-1-7-4c-1-2-1-5 0-7Zm3 4h.01m8 0h.01M10 17c1 1 3 1 4 0',
+  'moon-water': 'M20.8 10A9 9 0 0 1 10 1 9.2 9.2 0 1 0 20.8 10ZM3 18c3-2 5 2 8 0s5 2 10 0M3 22c3-2 5 2 8 0s5 2 10 0',
+  photo: 'M3 5h18v14H3V5Zm2 11 4-4 3 3 3-5 4 6M8 9h.01',
+  cup: 'M5 7h13v6a5 5 0 0 1-5 5H5V7Zm13 2h2a2 2 0 0 1 0 4h-2M8 3v2m4-2v2m4-2v2M5 21h13',
+  thumb: 'M8 11V5c0-2 3-3 4-1v6h6c2 0 3 2 2 4l-2 6H8V11ZM4 11h4v9H4v-9Z',
   index: 'M4 5h3v14H4zM10 5h3v14h-3zM15 6l3-1 4 13-3 1z',
   letter: 'M2 5h20v14H2zM2 5l10 8 10-8M2 19l7-8m6 0 7 8',
   music: 'M9 16V5l11-2v11M9 16a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0m11-2a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0',
@@ -24,4 +37,8 @@ const paths: Record<string, string> = {
 
 export function iconPath(name: string) {
   return Object.hasOwn(paths, name) ? paths[name] : paths.snow
+}
+
+export function hasIcon(name: string) {
+  return Object.hasOwn(paths, name)
 }

@@ -37,6 +37,24 @@ test('synthetic mobile layouts keep long copy scrollable and actions reachable',
     await tab.locator('#jump').press('Enter')
     await tab.tap('nav button:first-child')
     await reach('#open')
+    const fits = await tab.locator('.print').evaluate(frame => {
+      frame.style.setProperty('--media-ratio', String(9 / 16))
+      const box = frame.getBoundingClientRect()
+      return box.top >= 0 && box.bottom <= innerHeight && Math.abs(frame.clientWidth / frame.clientHeight - 9 / 16) < .01
+    })
+    assert.ok(fits, 'Portrait must fit at ' + width)
+    const overflow = await tab.locator('#viewer-copy').evaluate(async copy => {
+      const note = copy.querySelector('#note')
+      note.hidden = false
+      note.classList.add('short', 'ink')
+      note.textContent = '雪花'
+      copy.querySelector('#title').hidden = true
+      await document.fonts.ready
+      const extra = copy.scrollHeight - copy.clientHeight
+      note.classList.remove('short', 'ink')
+      return extra
+    })
+    assert.equal(overflow, 0, 'Short note must fit at ' + width)
     await scroll('#viewer-copy', '#note')
     await reach('#next')
     await reach('#viewer .close')

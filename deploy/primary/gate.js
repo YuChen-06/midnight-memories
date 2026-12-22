@@ -6,7 +6,7 @@ export function gate(method) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#040b19">
-<title>Midnight Memories · 冬夜来信</title>
+<title>Merry Christmas</title>
 <link rel="icon" href="data:,">
 <style nonce="${nonce}">
 * { box-sizing: border-box }
@@ -21,7 +21,6 @@ body {
     radial-gradient(ellipse at 50% 36%, #143154, #040b19 75%);
 }
 main { width: min(100%, 340px); min-width: 0; text-align: center }
-small { font: 12px ui-monospace, monospace; color: #f5d29a; letter-spacing: .15em }
 h1 { font: 400 clamp(29px, 8vw, 37px)/1.2 Georgia, serif; margin: 12px 0 20px }
 label { color: #dae5f4; letter-spacing: .06em }
 #digits {
@@ -53,10 +52,9 @@ button:focus-visible, #digits:focus-within { outline: 2px solid #f5d29a; outline
 </head>
 <body>
 <main>
-<small>✦ &nbsp; MIDNIGHT / 00:00</small>
-<h1>Midnight Memories</h1>
+<h1>Merry Christmas</h1>
 <form method="post" autocomplete="off">
-<label for="code">请输入六位数字，开启冬夜</label>
+<label for="code">请输入六位数字</label>
 <div id="digits"><input id="code" type="password" inputmode="numeric" autocomplete="off" aria-describedby="message">
 ${'<span aria-hidden="true"></span>'.repeat(6)}</div>
 <output id="message" aria-live="polite" aria-atomic="true">等待输入…</output>
@@ -132,7 +130,7 @@ form.addEventListener('submit', async event => {
   let error = '暂时无法连接，请重试。'
   try {
     const response = await fetch('/api/unlock', {
-      method: 'POST', body: entry, mode: 'same-origin', redirect: 'error', cache: 'no-store',
+      method: 'POST', referrerPolicy: 'same-origin', body: entry, mode: 'same-origin', redirect: 'error', cache: 'no-store',
       signal: AbortSignal.timeout(15000)
     })
     if (response.status === 204) {

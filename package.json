@@ -26,8 +26,9 @@
     "deploy:demo": "node deploy/demo.mjs",
     "deploy:primary": "node deploy/primary-release.mjs",
     "primary:dry-run": "node deploy/primary-release.mjs dry-run",
-    "preview:worker": "npm run build:demo && wrangler preview --name demo",
-    "preview": "vite preview"
+    "preview:worker": "npm run build:demo && wrangler preview -c wrangler.tree.jsonc --name demo --ignore-base-config",
+    "preview": "vite preview",
+    "deploy:tree": "node deploy/tree.mjs"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "5.3.1",
