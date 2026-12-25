@@ -88,7 +88,7 @@ test('movies belong to the open visit and album pages stay separate from detail 
   page.on('request', r => { if (r.url().endsWith('06.mp4')) movies++ })
   await page.goto(server.resolvedUrls.local[0])
   await page.waitForSelector('main[data-scene-state=interactive]:not([inert])')
-  const choose = async i => { await page.click('#jump'); await page.locator('#index nav button').nth(i).click() }
+  const choose = async i => { await page.locator('#jump').press('Enter'); await page.locator('#index nav button').nth(i).click() }
   await choose(3)
   await page.waitForTimeout(1300)
   assert.match(await page.textContent('#group-title'), /12 项 · 第 1\/2 页/)

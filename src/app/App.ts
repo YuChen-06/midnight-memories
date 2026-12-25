@@ -512,7 +512,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
       } else image.removeAttribute('src')
       print.style.removeProperty('--media-ratio')
     }, { once: true })
-    const policy = moviePolicy(memory.type, import.meta.env.MODE, selected, paused || motion.matches,
+    const policy = moviePolicy(memory.type, import.meta.env.MODE === 'pages' ? 'demo' : import.meta.env.MODE, selected, paused || motion.matches,
       !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData)
     const movie = memory.type === 'motion-video' && policy !== 'legacy'
     if (!movie && memory.type !== 'image') {
