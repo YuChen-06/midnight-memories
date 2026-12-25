@@ -4,7 +4,7 @@
 
 Turn the tree, open a photo, and follow the golden ribbon to a letter.
 
-[![Download the nine-second tour of a blue Christmas tree, a snowman with a note, and a letter unfolding as its ribbon comes loose](docs/screenshots/tour.gif)](docs/screenshots/tour.mp4?raw=true)
+[![Download the nine-second tour of a blue Christmas tree, a snowman with a note, and a letter unfolding as its ribbon comes loose](docs/screenshots/tour.gif)](https://raw.githubusercontent.com/YuChen-06/midnight-memories/main/docs/screenshots/tour.mp4)
 
 **[Open the tree](https://tree.ychub.xyz/)**
 
@@ -19,7 +19,7 @@ The five albums contain 50 synthetic photos. The animations, music and letter we
 <details>
 <summary>A closer look</summary>
 
-[Full tree](docs/screenshots/tree.webp) · [Download the 9-second HD tour (silent MP4)](docs/screenshots/tour.mp4?raw=true)
+[Full tree](docs/screenshots/tree.webp) · [Tour file (9-second silent MP4)](docs/screenshots/tour.mp4)
 
 ![Ten winter prints from First Snow curve around the foot of the tree](docs/screenshots/collection.webp)
 

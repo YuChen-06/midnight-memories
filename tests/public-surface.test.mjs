@@ -8,11 +8,12 @@ const guides = ['README.md', 'README.en.md'].map(file => [file, read(file)])
 const worker = 'https://tree.ychub.xyz/'
 const pages = 'https://yuchen-06.github.io/midnight-memories/'
 const tour = 'docs/screenshots/tour.gif'
-const movie = 'docs/screenshots/tour.mp4?raw=true'
+const movie = 'docs/screenshots/tour.mp4'
+const download = `https://raw.githubusercontent.com/YuChen-06/midnight-memories/main/${movie}`
 const screenshots = ['collection', 'viewer', 'letter'].map(name => `docs/screenshots/${name}.webp`)
 
 function publicUrl(url) {
-  return url === worker || url === pages || url === 'https://github.com/YuChen-06/midnight-memories'
+  return url === worker || url === pages || url === download || url === 'https://github.com/YuChen-06/midnight-memories'
 }
 
 test('the README allowlist excludes other origins and variants of the demo URLs', () => {
@@ -22,7 +23,7 @@ test('the README allowlist excludes other origins and variants of the demo URLs'
     'https://github.com.example.org/', 'https://github.com@example.org/', '//github.com/example',
     'https://christmas.ychub.xyz.example.org/', 'https://personal.example.org/',
   ]) assert.equal(publicUrl(url), false, url)
-  for (const site of [worker, pages]) {
+  for (const site of [worker, pages, download]) {
     const { host } = new URL(site)
     for (const variant of [
       site.replace('https:', 'http:'), site.replace('https://', 'https://user@'),
@@ -65,9 +66,8 @@ for (const [file, source] of guides) {
     }
     for (const link of links) {
       if (publicUrl(link)) continue
-      const filePath = link === movie ? 'docs/screenshots/tour.mp4' : link
-      assert.match(filePath, /^(?:README(?:\.en)?\.md|docs\/(?:[\w-]+\.md|screenshots\/[\w.-]+))$/)
-      assert.ok(existsSync(filePath), `Missing local link in ${file}`)
+      assert.match(link, /^(?:README(?:\.en)?\.md|docs\/(?:[\w-]+\.md|screenshots\/[\w.-]+))$/)
+      assert.ok(existsSync(link), `Missing local link in ${file}`)
     }
     assert.ok(links.includes(file === 'README.md' ? 'README.en.md' : 'README.md'))
     assert.ok(links.includes('docs/REFERENCES.md'))
@@ -75,7 +75,7 @@ for (const [file, source] of guides) {
     assert.ok(links.includes('docs/screenshots/tree.webp'))
     assert.ok(links.includes(movie))
     const hero = source.match(/^\[!\[([^\]]+)\]\(([^)]+)\)\]\(([^)]+)\)$/m)
-    assert.ok(hero && hero[2] === tour && hero[3] === movie, 'Preview must open the HD film')
+    assert.ok(hero && hero[2] === tour && hero[3] === download, 'Preview must download the HD film')
     const intro = source.slice(0, hero.index).trim().split('\n\n')
     assert.equal(intro.length, 3)
     assert.doesNotMatch(intro[2], /[\n\[<]/)
