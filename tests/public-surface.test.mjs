@@ -8,7 +8,7 @@ const guides = ['README.md', 'README.en.md'].map(file => [file, read(file)])
 const worker = 'https://tree.ychub.xyz/'
 const pages = 'https://yuchen-06.github.io/midnight-memories/'
 const tour = 'docs/screenshots/tour.gif'
-const movie = 'docs/screenshots/tour.mp4'
+const movie = 'docs/screenshots/tour.mp4?raw=true'
 const screenshots = ['collection', 'viewer', 'letter'].map(name => `docs/screenshots/${name}.webp`)
 
 function publicUrl(url) {
@@ -65,8 +65,9 @@ for (const [file, source] of guides) {
     }
     for (const link of links) {
       if (publicUrl(link)) continue
-      assert.match(link, /^(?:README(?:\.en)?\.md|docs\/(?:[\w-]+\.md|screenshots\/[\w.-]+))$/)
-      assert.ok(existsSync(link), `Missing local link in ${file}`)
+      const filePath = link === movie ? 'docs/screenshots/tour.mp4' : link
+      assert.match(filePath, /^(?:README(?:\.en)?\.md|docs\/(?:[\w-]+\.md|screenshots\/[\w.-]+))$/)
+      assert.ok(existsSync(filePath), `Missing local link in ${file}`)
     }
     assert.ok(links.includes(file === 'README.md' ? 'README.en.md' : 'README.md'))
     assert.ok(links.includes('docs/REFERENCES.md'))

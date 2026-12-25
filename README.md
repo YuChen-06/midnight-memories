@@ -4,7 +4,7 @@
 
 转一转圣诞树，点开枝头的照片。沿着金色缎带，还能找到一封信。
 
-[![9 秒导览，蓝色圣诞树下展开初雪相册，雪人旁浮现手记，金色丝带松开后露出信纸](docs/screenshots/tour.gif)](docs/screenshots/tour.mp4)
+[![点击下载 9 秒高清导览。蓝色圣诞树下展开初雪相册，雪人旁浮现手记，金色丝带松开后露出信纸](docs/screenshots/tour.gif)](docs/screenshots/tour.mp4?raw=true)
 
 **[点亮圣诞树](https://tree.ychub.xyz/)**
 
@@ -19,7 +19,7 @@
 <details>
 <summary>看清细节</summary>
 
-[完整树景](docs/screenshots/tree.webp) · [9 秒高清导览（静音 MP4）](docs/screenshots/tour.mp4)
+[完整树景](docs/screenshots/tree.webp) · [下载 9 秒高清导览（静音 MP4）](docs/screenshots/tour.mp4?raw=true)
 
 ![First Snow 的十张冬日相片在树下排成弧线](docs/screenshots/collection.webp)
 
