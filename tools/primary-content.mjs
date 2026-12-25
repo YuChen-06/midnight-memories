@@ -56,12 +56,26 @@ function filesIn(directory) {
   return { root, files: files.sort() }
 }
 
+function checkNoteGlyphs(memories) {
+  const notes = memories.map(m => m.note).join('')
+  if (!notes) return
+  const charset = execFileSync('fc-query', ['--format=%{charset}', 'src/styles/WenKai.woff2'], { encoding: 'utf8' })
+  const ranges = charset.trim().split(/\s+/).map(entry => entry.split('-').map(hex => parseInt(hex, 16)))
+  for (const char of new Set(notes)) {
+    // Emoji clusters use the platform's color font. Whitespace needs no glyph.
+    if (/[\s\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f]/u.test(char)) continue
+    const point = char.codePointAt(0)
+    if (!ranges.some(([start, end = start]) => point >= start && point <= end)) fail('missing note glyph')
+  }
+}
+
 export function contentRecord(directory) {
   if (!directory) return null
   const { root, files } = filesIn(directory)
   const content = JSON.parse(readFileSync(join(root, 'content.json'), 'utf8'))
   validatePrimaryContent(content)
   rejectTemplateMarkers(content)
+  checkNoteGlyphs(content.manifest.memories)
   const referenced = new Set()
   for (const memory of content.manifest.memories) {
     for (const source of [memory.thumbnail, memory.medium, memory.image, memory.type === 'image' ? undefined : memory.videoSrc,
@@ -85,7 +99,10 @@ export function contentRecord(directory) {
         const probe = execFileSync('ffprobe', ['-v', 'error', '-of', 'json', '-show_entries',
           'format_tags:stream_tags:stream=codec_name,pix_fmt:stream_disposition=attached_pic:chapter=id',
           '-protocol_whitelist', 'file', '-f', 'mov', '-i', path], { stdio: 'pipe', timeout: 15000 })
-        validateMovie(JSON.parse(probe), live ? false : undefined)
+        const info = JSON.parse(probe)
+        validateMovie(info, live ? false : undefined)
+        const movie = content.manifest.memories.find(m => m.type === 'motion-video' && m.videoSrc === url)
+        if (movie && (movie.hasAudio ?? true) !== info.streams.some(s => s.codec_name === 'aac')) fail('movie audio mismatch')
       } catch { fail('invalid movie, tracks or metadata') }
     }
     bytes += data.length

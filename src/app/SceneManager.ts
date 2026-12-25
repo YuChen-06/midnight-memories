@@ -17,6 +17,7 @@ import { createRibbon, type RibbonQuality } from '../scene/ribbon/ribbon'
 import { createOrnaments } from '../scene/ornaments/ornaments'
 import { createLetterOrnament } from '../scene/ornaments/LetterOrnament'
 import { createCollection } from '../scene/gallery/collection'
+import { pageWheel } from './PageGesture'
 import { frameBudget } from './frameBudget'
 
 type Point = Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType' | 'buttons' | 'timeStamp'>
@@ -26,6 +27,8 @@ export type SceneAction =
   | { type: 'palm', x: number, y: number, strength: number }
 
 interface Events {
+  page: (direction: number) => boolean
+  paged: () => boolean
   blank: () => void
   settled: () => void
   group: (group: MemoryGroup) => void
@@ -205,7 +208,19 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
     pointerStrengthTarget = !reduced && !modal && pointerInside ? hovered ? 1.15 : .68 : 0
   }
 
+  let swipe: number | undefined
+  const wheel = pageWheel()
+  function onCards(e: MouseEvent) {
+    if (modal || lost || !events.paged() || !collection.group) return false
+    const rect = canvas.getBoundingClientRect()
+    return collection.contains(2 * (e.clientX - rect.left) / rect.width - 1, 1 - 2 * (e.clientY - rect.top) / rect.height)
+  }
+  function stopSwipe() {
+    if (swipe !== undefined && !reduced) collection.drag(0)
+    swipe = undefined
+  }
   function resetPointer() {
+    stopSwipe()
     pointerInside = false
     pointerSampleTime = 0
     pointerStrengthValue = pointerStrengthTarget = 0
@@ -276,6 +291,8 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
     down.set(event.clientX, event.clientY)
     if (pointerId !== undefined && !controls.enabled && canvas.hasPointerCapture(event.pointerId) === false &&
         event.isTrusted) canvas.setPointerCapture(pointerId)
+    stopSwipe()
+    if (pointerId !== undefined && onCards(event)) swipe = pointerId
     downHit = pointerId === undefined ? undefined : pick(event)
     if (event.pointerType === 'touch') {
       if (pointerId === undefined) return resetPointer()
@@ -285,6 +302,10 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
   }, options)
   canvas.addEventListener('pointermove', event => {
     if (!event.buttons) return action({ type: 'hover', point: event })
+    const dx = event.clientX - down.x
+    if (!reduced && swipe === event.pointerId && Math.abs(dx) > Math.max(9, Math.abs(event.clientY - down.y))) {
+      collection.drag(dx / canvas.clientWidth)
+    }
     trackPointer(event)
     if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > (event.pointerType === 'touch' ? 9 : 5)) {
       pointerId = undefined
@@ -298,7 +319,13 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
     hover()
   }
   canvas.addEventListener('pointerleave', leave, options)
-  canvas.addEventListener('wheel', () => { pointerId = undefined }, { ...options, passive: true })
+  canvas.addEventListener('wheel', event => {
+    pointerId = undefined
+    if (event.ctrlKey || event.metaKey || !onCards(event)) return
+    const direction = wheel(event, canvas.clientHeight)
+    if (direction) events.page(direction)
+    if (event.cancelable) event.preventDefault()
+  }, { ...options, passive: false })
   window.addEventListener('blur', resetPointer, options)
   canvas.addEventListener('pointercancel', resetPointer, options)
   canvas.addEventListener('lostpointercapture', resetPointer, options)
@@ -306,6 +333,15 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
     if (event.cancelable) event.preventDefault()
   }, { ...options, passive: false })
   canvas.addEventListener('pointerup', event => {
+    if (event.pointerId === swipe) {
+      const dx = event.clientX - down.x
+      if (Math.abs(dx) > Math.max(Math.min(64, canvas.clientWidth * .11), Math.abs(event.clientY - down.y) * 1.3)) {
+        swipe = pointerId = undefined
+        if (!events.page(-Math.sign(dx)) && !reduced) collection.drag(0)
+        return
+      }
+      stopSwipe()
+    }
     const tapped = event.pointerId === pointerId
     if (event.pointerType === 'touch') resetPointer()
     if (!tapped) return
@@ -344,7 +380,8 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
     controls.enabled = false
   }
 
-  function showGroup(group: MemoryGroup | undefined, memories: Memory[], instant = false) {
+  function showGroup(group: MemoryGroup | undefined, memories: Memory[], instant = false, direction = 0) {
+    swipe = undefined
     hover()
     lockCamera()
     const marker = group && ornaments.markers[manifest.groups.indexOf(group)]
@@ -354,7 +391,7 @@ function setupScene(canvas: HTMLCanvasElement, manifest: Manifest, events: Event
       controls.enabled = !group && !modal
       idle()
       events.settled()
-    })
+    }, direction)
     if (lost || document.hidden || modal) collection.transition?.pause()
   }
 

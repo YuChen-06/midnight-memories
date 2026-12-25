@@ -123,11 +123,15 @@ export function mountMusic(root: HTMLElement, config: MusicContent, mode: 'auto'
   show(mode === 'expand' ? 'expanded' : 'capsule')
   if (mode === 'auto') {
     void player.autoplay()
-    for (const target of document.querySelectorAll('canvas, #jump, #index')) {
-      target.addEventListener('click', event => {
-        if (event.isTrusted) void player.retryAutoplay()
-      }, { signal })
+    const retry = (event: Event) => {
+      if (!event.isTrusted || root.contains(event.target as Node) ||
+          document.querySelector('#live .original-audio') || document.hidden) return
+      void player.retryAutoplay()
     }
+    document.addEventListener('click', retry, { signal })
+    document.addEventListener('keydown', e => {
+      if (!e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && ['Enter', ' ', 'ArrowLeft', 'ArrowRight'].includes(e.key)) retry(e)
+    }, { signal })
   }
   if (mode === 'play') void player.toggle()
   return () => {

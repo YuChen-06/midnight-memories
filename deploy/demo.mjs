@@ -38,7 +38,7 @@ export function verifyMapping(domains, versions) {
 
 export function inspectDemo(root = 'dist', target = 'pages') {
   requireCheck(['pages', 'demo', 'primary'].includes(target), 'Unknown target')
-  requireCheck(sha(read('src/content/demo.ts')) === '9de9444154fc3ad0cc0fe945b9226c9c0e17ab68815a970e917e0c8076121a04' &&
+  requireCheck(sha(read('src/content/demo.ts')) === 'f2469a7e3c07bca7911764cae5b34a5d8b96cbc5352331813a50f1c2cfca64af' &&
     sha(read('src/content/experience.ts')) === '848d39ac9eefc4566faa5fc2680d7a3015725c309f4dcc0383cc6d7191d9346f', 'Unreviewed demo content')
   const clips = new Map([
     ['demo/03.mp4', 'bf2e2d987c4929a930860b37bcfdc02999f86b2acab7e679f5a3c49d0d85ca42'],

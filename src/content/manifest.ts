@@ -33,6 +33,7 @@ export interface LivePhotoMemory extends MemoryDetails {
 
 export interface MotionVideoMemory extends MemoryDetails {
   type: 'motion-video'
+  hasAudio?: boolean
   videoSrc: string
 }
 
@@ -96,7 +97,7 @@ export function validateManifest(manifest: Manifest) {
         throw new Error('Invalid Live Photo')
       }
     } else if (memory.type === 'motion-video') {
-      if (!validMedia(memory.videoSrc)) throw new Error('Invalid Motion Video')
+      if (!validMedia(memory.videoSrc) || (memory.hasAudio !== undefined && typeof memory.hasAudio !== 'boolean')) throw new Error('Invalid Motion Video')
     } else if (memory.type !== 'image') throw new Error('Unknown media type')
   }
   if (treeSlots && (treeSlots.length !== manifest.memories.filter(m => m.featured).length ||

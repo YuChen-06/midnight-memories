@@ -34,7 +34,7 @@ jobs:
       - name: Ensure conversion tools are available for synthetic tests
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends imagemagick ffmpeg \
+          sudo apt-get install -y --no-install-recommends imagemagick ffmpeg fontconfig \
             libmagickcore-7.q16-10-extra libheif-plugin-x265 libheif-plugin-libde265
           magick -size 40x80 xc:red "$RUNNER_TEMP/probe.heic"
           magick "$RUNNER_TEMP/probe.heic" "$RUNNER_TEMP/probe.webp"

@@ -8,6 +8,7 @@ import { createScene, type PhotoFocus } from './SceneManager'
 import { recentPhotos } from './RecentPhotos'
 import { Navigation } from './Navigation'
 import { playIntro } from './Intro'
+import { mountMovie, moviePolicy } from '../features/live-photo/Movie'
 import { prepareLiveAutoplay } from '../features/live-photo/autoplay'
 import { mountHandControl } from '../features/hand-control/toggle'
 
@@ -92,6 +93,8 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
   })
   let scene = createScene(canvas, manifest, {
     group: select,
+    page: showPage,
+    paged: () => !!navigation.group && navigation.photos.length > navigation.pageSize,
     blank: () => { if (navigation.group) select() },
     settled: () => navigation.settle(),
     memory: memory => {
@@ -274,21 +277,26 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     if (!fallback.hidden && navigation.group) openMemory(0)
   }
 
+  let hinted = false
   function showPage(direction?: number, instant = false) {
-    if (direction && !navigation.turnPage(direction)) return
+    if (direction && !navigation.turnPage(direction)) return false
     const { group, photos, page, pageSize } = navigation
-    scene?.showGroup(group, group ? navigation.pagePhotos : [], instant)
-    if (!group) return
+    scene?.showGroup(group, group ? navigation.pagePhotos : [], instant, direction)
+    if (!group) return false
     const total = Math.ceil(photos.length / pageSize)
     const label = document.createElement('span')
-    label.textContent = `共 ${photos.length} 张` + (total > 1 ? ` · 第 ${page + 1}/${total} 页` : '')
+    label.textContent = `共 ${photos.length} 项` + (total > 1 ? ` · 第 ${page + 1}/${total} 页` : '')
     element('#group-title').replaceChildren(group.title, label)
     const previous = element('#page-prev')
     const next = element('#page-next')
     const focused = document.activeElement
     previous.hidden = page === 0
     next.hidden = page + 1 >= total
+    const hint = element('#page-hint')
+    hint.hidden = hinted || total < 2 || page !== 0 || motion.matches
+    if (!hint.hidden) hinted = true
     if ((focused === previous && previous.hidden) || (focused === next && next.hidden)) element('#open').focus()
+    return true
   }
   element('#back').onclick = () => select()
   element('#page-prev').onclick = () => showPage(-1)
@@ -401,7 +409,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     navigation.help = true
     open(guide)
   }
-  function openMemory(index: number) {
+  function openMemory(index: number, selected = true) {
     if (viewer.dataset.viewerState === 'closing') return
     const direction = index < (navigation.photo ?? 0) ? -1 : 1
     const previousPage = navigation.page
@@ -439,7 +447,7 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     function offerRetry() {
       full.hidden = false
       full.textContent = '重试高清'
-      full.onclick = () => openMemory(index)
+      full.onclick = () => openMemory(index, false)
     }
     function loadVariant() {
       const source = variants.shift()
@@ -504,10 +512,13 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
       } else image.removeAttribute('src')
       print.style.removeProperty('--media-ratio')
     }, { once: true })
-    if (memory.type !== 'image') {
+    const policy = moviePolicy(memory.type, import.meta.env.MODE, selected, paused || motion.matches,
+      !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData)
+    const movie = memory.type === 'motion-video' && policy !== 'legacy'
+    if (!movie && memory.type !== 'image') {
       import('../features/live-photo/LivePhotoPlayer').then(({ mountLivePhoto }) => {
         if (playback.signal.aborted) return
-        const dispose = mountLivePhoto(element('#live'), memory, { primary, autoplay, videoControls: import.meta.env.MODE === 'demo' || import.meta.env.MODE === 'pages' })
+        const dispose = mountLivePhoto(element('#live'), memory, { primary, autoplay })
         playback.signal.addEventListener('abort', dispose, { once: true })
       }).catch(() => {
         if (!signal.aborted) image.alt = `${memory.title || '照片'} (motion unavailable)`
@@ -528,12 +539,6 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     const note = element('#note')
     note.textContent = memory.note
     note.hidden = !memory.note.trim()
-    note.classList.toggle('short', !note.hidden && Array.from(memory.note).length <= 10)
-    // Keep the optional handwriting font off the Live startup network path.
-    note.classList.toggle('ink', document.fonts.check('24px WenKai'))
-    if (autoplay?.preparation && !note.classList.contains('ink')) {
-      element('#live').addEventListener('ended', () => note.classList.add('ink'), { capture: true, once: true, signal })
-    }
     viewerCopy.scrollTop = 0
     const date = element<HTMLTimeElement>('time')
     if (memory.date) {
@@ -546,19 +551,25 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
       date.textContent = ''
     }
     element('#count').textContent = `${navigation.photo! + 1} / ${navigation.photos.length}`
+    const reading = !fallback.hidden && !!navigation.group && navigation.photos.length > navigation.pageSize
+    element('#read-prev').hidden = !reading || !navigation.page
+    element('#read-next').hidden = !reading || (navigation.page + 1) * navigation.pageSize >= navigation.photos.length
     if (firstOpen) open(viewer)
     viewerMotion?.kill()
     const finish = () => {
       if (signal.aborted) return
       viewer.dataset.viewerState = 'open'
       viewerCopy.dataset.entered = 'true'
-      if (!autoplay?.preparation) note.classList.add('ink')
       autoplay?.animationFinished()
+    }
+    if (movie) {
+      gsap.set(print, { opacity: 1, scale: 1, x: 0, y: 0, rotation: -.7 })
+      mountMovie(element('#live'), memory, policy === 'auto', playback.signal)
     }
     if (motion.matches) return finish()
     viewer.dataset.viewerState = firstOpen ? 'opening' : 'switching'
     delete viewerCopy.dataset.entered
-    const start = firstOpen ? cardTransform() : { opacity: .25, x: direction * 30, rotation: direction * 3 }
+    const start = movie ? { opacity: 1, scale: .96, y: 6 } : firstOpen ? cardTransform() : { opacity: .25, x: direction * 30, rotation: direction * 3 }
     viewerMotion = gsap.timeline({ onComplete: finish })
       .fromTo(print, start, {
         x: 0, y: 0, scale: 1, rotation: -.7, opacity: 1,
@@ -569,6 +580,8 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
         opacity: 1, y: 0, duration: .19, ease: 'power2.out',
       }, firstOpen ? .27 : .1)
   }
+  element('#read-prev').onclick = () => openMemory((navigation.page - 1) * navigation.pageSize)
+  element('#read-next').onclick = () => openMemory((navigation.page + 1) * navigation.pageSize)
   element('#previous').onclick = () => openMemory(navigation.photo! - 1)
   element('#next').onclick = () => openMemory(navigation.photo! + 1)
   function key(event: KeyboardEvent) {
@@ -576,6 +589,9 @@ export function start(manifest: Manifest, experience: ExperienceConfig) {
     if (navigation.state === 'memory-detail') {
       if (event.key === 'ArrowLeft') openMemory(navigation.photo! - 1)
       if (event.key === 'ArrowRight') openMemory(navigation.photo! + 1)
+    } else if (navigation.group && navigation.state !== 'help' && !event.repeat && !event.altKey && !event.metaKey &&
+        !event.ctrlKey && ['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown'].includes(event.key)) {
+      if (showPage(['ArrowLeft', 'PageUp'].includes(event.key) ? -1 : 1)) event.preventDefault()
     } else if (navigation.state !== 'help' && navigation.group && event.key === 'Escape') select()
   }
   function setMotion(stop: boolean) {

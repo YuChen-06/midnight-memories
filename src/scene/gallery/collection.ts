@@ -14,6 +14,7 @@ export function createCollection(
   const origin = new Vector3()
   const cards: Mesh[] = []
   const progress = { value: 0 }
+  const shift = { value: 0 }
   const decoration = { amount: 1 }
   const treeView = camera.position.clone()
   const galleryView = new Vector3()
@@ -39,8 +40,11 @@ export function createCollection(
     }
   }
 
-  function show(marker: Mesh | undefined, memories: Memory[], reduced: boolean, settled: () => void) {
+  function show(marker: Mesh | undefined, memories: Memory[], reduced: boolean, settled: () => void, direction = 0) {
     transition?.kill()
+    gsap.killTweensOf(shift)
+    const sliding = direction && marker && mounted === marker && progress.value === 1 && !reduced
+    if (!sliding) shift.value = 0
     if (decoration.amount === 1) {
       treeView.copy(camera.position)
       galleryView.set(0, -1.85, 0).addScaledVector(camera.getWorldDirection(origin), -21)
@@ -58,6 +62,17 @@ export function createCollection(
         settled()
       },
     })
+    if (sliding) {
+      transition.to(shift, { value: -direction, duration: .15, ease: 'power2.in' })
+        .call(() => {
+          clear()
+          mount(memories, marker)
+          shift.value = direction
+        })
+        .to(shift, { value: 0, duration: .19, ease: 'power2.out' })
+        .play()
+      return
+    }
     transition.to(decoration, { amount: marker ? 0 : 1, duration: .43, ease: 'power2.inOut' }, 0)
     if (replacing) {
       transition.to(progress, { value: 0, duration: fold, ease: 'none' }, 0)
@@ -114,7 +129,7 @@ export function createCollection(
       const cardAspect = MathUtils.clamp(aspect, .55, 2.15)
       const width = unit * cardAspect * distance * MathUtils.smoothstep(phase, 0, .8) * frame.userData.zoom
       const height = unit * distance * MathUtils.smoothstep(phase, 0, .8) * frame.userData.zoom
-      const finalX = (cursor + unit * cardAspect / 2) * distance
+      const finalX = (cursor + unit * cardAspect / 2 + shift.value * span * camera.aspect) * distance
       frame.position.set(
         MathUtils.lerp(origin.x * start, finalX, move),
         MathUtils.lerp(origin.y * start, span * distance * (ratio ** 2 * arcHeight + .5 - center), move),
@@ -137,6 +152,30 @@ export function createCollection(
   }
   return {
     cards, show, layout, hover, decoration,
+    drag(fraction: number) {
+      if (transition) return
+      gsap.killTweensOf(shift)
+      if (!fraction) gsap.to(shift, { value: 0, duration: .16, onUpdate: layout })
+      else {
+        shift.value = MathUtils.clamp(fraction, -.55, .55)
+        layout()
+      }
+    },
+    contains(x: number, y: number) {
+      if (!cards.length) return false
+      const corner = new Vector3()
+      let left = 1, right = -1, top = -1, bottom = 1
+      for (const card of cards) {
+        for (const u of [-.5, .5]) for (const v of [-.5, .5]) {
+          card.localToWorld(corner.set(u, v, 0)).project(camera)
+          left = Math.min(left, corner.x)
+          right = Math.max(right, corner.x)
+          bottom = Math.min(bottom, corner.y)
+          top = Math.max(top, corner.y)
+        }
+      }
+      return x >= left - .025 && x <= right + .025 && y >= bottom - .025 && y <= top + .025
+    },
     fit(width: number, height: number, toolbarTop: number) {
       narrow = width < 600 && height > width
       bottom = (toolbarTop - 8) / height

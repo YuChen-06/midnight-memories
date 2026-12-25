@@ -128,3 +128,16 @@ test('a refused album response triggers session teardown before fallback', async
   await assert.rejects(loadPrimaryContent(new AbortController().signal, lock), /unavailable/)
   assert.equal(lock.mock.callCount(), 1)
 })
+
+test('check the bundled note font without stripping emoji or logging private text', async t => {
+  const root = await fixture(t)
+  const album = structuredClone(content)
+  const note = async value => {
+    album.manifest.memories[0].note = value
+    await writeFile(join(root, 'content.json'), JSON.stringify(album))
+  }
+  await note('白雪 31…~ 👋🏽')
+  assert.doesNotThrow(() => contentRecord(root))
+  await note('\u{10ffff}')
+  assert.throws(() => contentRecord(root), /missing note glyph/)
+})

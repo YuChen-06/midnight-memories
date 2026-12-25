@@ -23,11 +23,15 @@ export async function launch(signal: AbortSignal, config: RuntimeConfig) {
     })
     if (signal.aborted) return
   }
+  if (!experience.privateBuild && experience.music.enabled) startMusic(signal, experience)
   const [{ start }, resolvedManifest] = await Promise.all([config.loadApp(), config.loadManifest()])
   if (signal.aborted) return
   validateManifest(resolvedManifest)
   signal.addEventListener('abort', start(resolvedManifest, experience), { once: true })
-  if (!experience.music.enabled) return
+  if (experience.privateBuild && experience.music.enabled) startMusic(signal, experience)
+}
+
+function startMusic(signal: AbortSignal, experience: RuntimeConfig['experience']) {
   const host = document.querySelector<HTMLElement>('#music')!
   const toggle = document.querySelector<HTMLButtonElement>('#music-toggle')!
   const { root, play } = musicWidget(host, toggle, experience.music, signal)

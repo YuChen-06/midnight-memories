@@ -6,6 +6,10 @@ Turn a starlit 3D Christmas tree, open a hanging photo, or follow the gold ribbo
 
 In **First Snow**, try print 3 for falling snow and print 6 for a short film with sound. Both animations were made for this demo.
 
+Open a film to try its soundtrack once. If your browser blocks sound, use **开启原声** to unmute in place or **播放视频** to start. Music softens during dialogue. Reduced motion and data saving keep the poster until you press play.
+
+Open **Christmas** to try two pages. Swipe or drag across the prints, scroll over the row, or use the page buttons or arrow keys. Inside a print the arrows browse individual memories.
+
 ![A star above a tree of blue lights, hanging prints and a sealed envelope by the lake](docs/screenshots/tree.webp)
 
 | First Snow | The Porch Light | A small invitation |
@@ -26,6 +30,8 @@ In **First Snow**, try print 3 for falling snow and print 6 for a short film wit
 ## Run locally
 
 Use Node.js 24. Run `npm ci` and `npm run dev -- --mode demo` for the synthetic tree. To make your own album, start with `private.example` and the [author guide](deploy/README.md).
+
+Run `npm run test:release` to check playback, paging and the Pages subpath with synthetic media.
 
 ## Credits
 

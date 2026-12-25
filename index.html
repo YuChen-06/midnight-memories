@@ -38,6 +38,7 @@
         </div>
         <section id="collection" hidden aria-label="当前相册">
           <button id="back" aria-label="回到树前"><span data-icon="back"></span><span class="label">回到树前</span></button>
+          <span id="page-hint" hidden>向左滑动查看更多</span>
           <strong id="group-title" aria-live="polite"></strong>
           <button id="page-prev" class="circle" data-icon="previous" aria-label="上一页"></button>
           <button id="open">打开相片</button>
@@ -126,7 +127,9 @@
       <div class="guide-copy" tabindex="0">
         <p>拖动旋转，滚轮或双指缩放。</p>
         <p>点金色图标看相册，点空白处返回。</p>
+        <p>在相册卡片上横滑、拖动或滚轮翻页，也可按左右方向键。</p>
         <p>点照片读手记，按 Esc 返回上一层。</p>
+        <p>打开视频时尝试播放原声。若浏览器限制播放，请点开启原声或播放视频。</p>
         <p>按 Tab 找到相册索引，按 Enter 打开。</p>
         <p id="letter-hint">点信封打开信</p>
         <p id="hand-hint">开启手势后，张开手掌拨动星光。</p>
@@ -144,12 +147,14 @@
           <time></time>
           <p id="viewer-group" class="viewer-group"></p>
           <h2 id="title"></h2>
-          <p id="note"></p>
+          <p id="note" class="memory-note"></p>
           <button id="full" hidden>查看原图</button>
         </div>
         <div class="paging">
           <button class="circle" id="previous" data-icon="previous" aria-label="上一张"></button>
-          <span id="count"></span>
+          <button id="read-prev" hidden>上页</button>
+          <span id="count" aria-live="polite"></span>
+          <button id="read-next" hidden>下页</button>
           <button class="circle" id="next" data-icon="next" aria-label="下一张"></button>
         </div>
       </article>

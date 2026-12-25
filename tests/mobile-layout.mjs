@@ -46,15 +46,25 @@ test('synthetic mobile layouts keep long copy scrollable and actions reachable',
     const overflow = await tab.locator('#viewer-copy').evaluate(async copy => {
       const note = copy.querySelector('#note')
       note.hidden = false
-      note.classList.add('short', 'ink')
       note.textContent = '雪花'
       copy.querySelector('#title').hidden = true
       await document.fonts.ready
       const extra = copy.scrollHeight - copy.clientHeight
-      note.classList.remove('short', 'ink')
-      return extra
+      const style = () => {
+        const { fontFamily, fontSize, fontWeight, color } = getComputedStyle(note)
+        return [fontFamily, fontSize, fontWeight, color, getComputedStyle(note, '::after').content]
+      }
+      const short = style()
+      note.textContent = 'Winter 31，星光点点…~'
+      const long = style()
+      note.textContent = ''
+      return { extra, short, long, empty: getComputedStyle(note, '::after').content }
     })
-    assert.equal(overflow, 0, 'Short note must fit at ' + width)
+    assert.deepEqual(overflow.short, overflow.long)
+    assert.match(overflow.short[0], /WenKai/)
+    assert.notEqual(overflow.short[4], 'none')
+    assert.equal(overflow.empty, 'none')
+    assert.equal(overflow.extra, 0, 'Short note must fit at ' + width)
     await scroll('#viewer-copy', '#note')
     await reach('#next')
     await reach('#viewer .close')

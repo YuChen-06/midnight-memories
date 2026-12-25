@@ -1,0 +1,36 @@
+/* Web-only LXGW WenKai 1.530 Regular, public GB2312 repertoire plus punctuation and ASCII. */
+@font-face {
+  font-family: WenKai;
+  src: url('./WenKai.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+.memory-note:not(:empty) {
+  --note-size: clamp(22px, max(2vw, min(24px, 20px + .5vw)), 34px);
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 13px;
+  color: #fff4de;
+  font: 400 var(--note-size)/1.5 WenKai, 'Kaiti SC', KaiTi, 'Apple Color Emoji', 'Noto Color Emoji', 'Segoe UI Emoji', serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+  user-select: text;
+}
+.memory-note:not(:empty)::after {
+  content: '';
+  display: block;
+  width: min(34%, 64px);
+  height: 5px;
+  border-top: 1.5px solid #edc683cc;
+  border-radius: 55%;
+  margin: 10px 0 0 2px;
+  /* Keep the tilted underline inside the scrollable note. */
+  transform-origin: left bottom;
+  transform: rotate(-3deg);
+}
+@media (max-width: 600px) {
+  .memory-note:not(:empty) { margin-top: 8px }
+  .memory-note:not(:empty)::after { margin-top: 5px }
+}

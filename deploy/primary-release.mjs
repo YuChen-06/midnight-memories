@@ -8,7 +8,7 @@ import { Writable } from 'node:stream'
 import { isDeepStrictEqual } from 'node:util'
 import { inventory, verifyMapping, withoutEdgeScripts } from './demo.mjs'
 
-import { reader } from '../tools/reader.ts'
+import { protectedReader as reader } from '../tools/reader.ts'
 import { stageTrack, trackRecord } from './primary-track.mjs'
 import { contentRecord, stageContent } from '../tools/primary-content.mjs'
 

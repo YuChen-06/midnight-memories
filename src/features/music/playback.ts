@@ -1,9 +1,9 @@
 import type { MusicContent } from '../../content/experience'
 
-let interruptMusic: (() => (() => void) | undefined) | undefined
+let duckMusic: (() => (() => void) | undefined) | undefined
 
-export function pauseMusicForOriginal() {
-  return interruptMusic?.()
+export function lowerMusicForOriginal() {
+  return duckMusic?.()
 }
 
 export function playback(audio: HTMLAudioElement, config: MusicContent, report: (status: string) => void, rename?: (title: string) => void) {
@@ -17,6 +17,12 @@ export function playback(audio: HTMLAudioElement, config: MusicContent, report: 
   let lastVolume = audio.volume || 0.6
   let level = audio.volume
   let fade: ReturnType<typeof setInterval> | undefined
+  let gain = 1
+  let intro = 1
+  let ramp: ReturnType<typeof setInterval> | undefined
+  let owner = 0
+  let lowered = false
+  let resume: number | undefined
   let retry = false
   let adjusted = false
   let request = 0
@@ -55,7 +61,8 @@ export function playback(audio: HTMLAudioElement, config: MusicContent, report: 
   function stopFade() {
     clearInterval(fade)
     fade = undefined
-    audio.volume = level
+    intro = 1
+    applyVolume()
   }
 
   async function start(automatic: boolean, mayRetry = false) {
@@ -63,7 +70,7 @@ export function playback(audio: HTMLAudioElement, config: MusicContent, report: 
     const attempt = ++request
     retry = false
     if (!audio.src || audio.error) audio.src = src
-    if (automatic) audio.volume = level * .08
+    if (automatic) { intro = .08; applyVolume() }
     report('加载中…')
     try {
       await audio.play()
@@ -75,28 +82,50 @@ export function playback(audio: HTMLAudioElement, config: MusicContent, report: 
       report(blocked ? '已暂停，点播放开启' : failed)
       return
     }
-    if (attempt !== request || audio.paused || audio.volume >= level) return
+    if (attempt !== request || audio.paused || intro === 1) return
     const began = performance.now()
     fade = setInterval(() => {
       const progress = (performance.now() - began) / 1600
       if (progress >= 1 || audio.paused) stopFade()
-      else audio.volume = level * (.08 + .92 * progress)
+      else { intro = .08 + .92 * progress; applyVolume() }
     }, 50)
   }
 
-  // Resume only the track we interrupted, unless a newer music action took over.
-  function interrupt() {
-    // Firefox can report a decode error while its buffered track is still advancing.
-    if (audio.paused || audio.ended || audio.muted || !level) return
-    const resumable = !audio.error || audio.readyState >= 2
-    const interrupted = ++request
-    audio.pause()
-    stopFade()
-    return () => {
-      if (resumable && request === interrupted && audio.paused && !audio.ended) void start(false)
+  function applyVolume() {
+    const value = level * intro * gain
+    audio.volume = value
+    // Some mobile media stacks expose a read-only effective volume.
+    if (lowered && !audio.paused && !audio.muted && Math.abs(audio.volume - value) > .01) {
+      resume = ++request
+      audio.pause()
     }
   }
-  interruptMusic = interrupt
+
+  function rampTo(target: number, duration: number) {
+    clearInterval(ramp)
+    const from = gain
+    const began = performance.now()
+    ramp = setInterval(() => {
+      const t = Math.min(1, (performance.now() - began) / duration)
+      gain = from + (target - from) * t
+      if (t === 1) clearInterval(ramp)
+      applyVolume()
+    }, 20)
+  }
+
+  function lower() {
+    const id = ++owner
+    lowered = true
+    rampTo(.18, 200)
+    return () => {
+      if (id !== owner || signal.aborted || !lowered) return
+      lowered = false
+      rampTo(1, 440)
+      if (resume === request && audio.paused && !audio.ended && !document.hidden) void start(false)
+      resume = undefined
+    }
+  }
+  duckMusic = lower
 
   return {
     signal,
@@ -110,7 +139,7 @@ export function playback(audio: HTMLAudioElement, config: MusicContent, report: 
       if (!request && !adjusted) return start(true, true)
     },
     retryAutoplay() {
-      if (retry && audio.paused && !audio.muted && level > 0) return start(true)
+      if (retry && !lowered && audio.paused && !audio.muted && level > 0) return start(true)
     },
     async toggle() {
       if (signal.aborted || !src) return
@@ -144,9 +173,10 @@ export function playback(audio: HTMLAudioElement, config: MusicContent, report: 
       stopFade()
     },
     dispose() {
-      if (interruptMusic === interrupt) interruptMusic = undefined
+      if (duckMusic === lower) duckMusic = undefined
       request++
       events.abort()
+      clearInterval(ramp)
       clearInterval(fade)
       audio.pause()
       audio.removeAttribute('src')

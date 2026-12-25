@@ -83,8 +83,8 @@ export const demo: Manifest = {
     photo(46, 'after-hours', 'Last Footprints', '2025-11-21', 'The snow had already covered our tracks on the way back.'),
     photo(47, 'after-hours', 'Past Bedtime', '2025-02-09', 'You unzipped the tent and the whole sky was dancing.'),
     photo(48, 'after-hours', 'Moonrise Downtown', '2025-12-04', 'We missed our ferry and got this view instead.'),
-    photo(49, 'after-hours', 'Double Aurora', '2025-02-10', 'For a moment the river was as bright as the sky.'),
-    photo(50, 'after-hours', 'Make a Wish', '2025-12-14', 'We both saw it. I’m still keeping my wish a secret.'),
+    photo(49, 'christmas', 'Double Aurora', '2025-02-10', 'For a moment the river was as bright as the sky.'),
+    photo(50, 'christmas', 'Make a Wish', '2025-12-14', 'We both saw it. I’m still keeping my wish a secret.'),
   ],
 }
 

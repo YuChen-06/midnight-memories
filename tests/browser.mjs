@@ -517,7 +517,7 @@ test('100 synthetic memories load by page and open the full aspect-correct image
     while (new Set(requests).size < expected.length) await page.waitForEvent('request')
   }
   const checkPage = async number => {
-    assert.equal(await page.textContent('#group-title'), `Winter共 100 张 · 第 ${number}/10 页`)
+    assert.equal(await page.textContent('#group-title'), `Winter共 100 项 · 第 ${number}/10 页`)
     assert.equal(await page.isVisible('#page-prev'), number > 1)
     assert.equal(await page.isVisible('#page-next'), number < 10)
     const current = memories.slice((number - 1) * 10, number * 10)
@@ -534,7 +534,7 @@ test('100 synthetic memories load by page and open the full aspect-correct image
   const next = button('下一页')
   await next.evaluate(button => button.click())
   await page.clock.runFor(96)
-  assert.equal(await page.textContent('#group-title'), 'Winter共 100 张 · 第 2/10 页')
+  assert.equal(await page.textContent('#group-title'), 'Winter共 100 项 · 第 2/10 页')
   await next.evaluate(button => button.click())
   await page.clock.resume()
   await checkPage(3)
@@ -553,7 +553,7 @@ test('100 synthetic memories load by page and open the full aspect-correct image
   assert.equal(await page.getAttribute('#photo', 'src'), '/synthetic/100-full.webp')
   assert.equal(await page.getAttribute('video', 'src'), null)
   await button('关闭相片').click()
-  assert.equal(await page.textContent('#group-title'), 'Winter共 100 张 · 第 10/10 页')
+  assert.equal(await page.textContent('#group-title'), 'Winter共 100 项 · 第 10/10 页')
   await button('回到树前').click()
   assert.equal(await page.isVisible('#collection'), false)
   assert.equal(await page.locator('nav [aria-pressed=true]').count(), 0)

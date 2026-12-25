@@ -1,17 +1,15 @@
 import type { LivePhotoMemory, MotionVideoMemory } from '../../content/manifest'
-import { pauseMusicForOriginal } from '../music/playback.ts'
 import { playApplePhoto } from './ApplePlayer.ts'
 import type { prepareLiveAutoplay } from './autoplay.ts'
 
 export function mountLivePhoto(
   host: HTMLElement, memory: LivePhotoMemory | MotionVideoMemory,
-  { primary = false, autoplay, videoControls = false }: { primary?: boolean, videoControls?: boolean, autoplay?: ReturnType<typeof prepareLiveAutoplay> } = {},
+  { primary = false, autoplay }: { primary?: boolean, autoplay?: ReturnType<typeof prepareLiveAutoplay> } = {},
 ) {
   const live = memory.type === 'live-photo'
   const apple = live &&
     /^[^?#]+\.jpe?g(?:[?#]|$)/i.test(memory.photoSrc) && /^[^?#]+\.mov(?:[?#]|$)/i.test(memory.videoSrc)
-  const movie = !live && (primary || videoControls)
-  const idleLabel = apple || (primary && live) ? '◉ LIVE' : movie ? '播放视频' : 'Play Motion Photo'
+  const idleLabel = apple || (primary && live) ? '◉ LIVE' : 'Play Motion Photo'
   const button = document.createElement('button')
   button.type = 'button'
   button.textContent = idleLabel
@@ -26,20 +24,7 @@ export function mountLivePhoto(
     surface.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden'
   }
   surface.hidden = true
-  const sound = movie ? document.createElement('button') : undefined
-  const seek = sound ? document.createElement('input') : undefined
-  if (sound && seek) {
-    seek.type = 'range'
-    seek.setAttribute('aria-label', '视频进度')
-    seek.step = '0.1'
-    seek.hidden = true
-    sound.type = 'button'
-    sound.className = 'original-audio'
-    sound.textContent = '原声'
-    sound.title = '播放原声'
-    sound.setAttribute('aria-pressed', 'false')
-    host.replaceChildren(surface, button, sound, seek)
-  } else host.replaceChildren(surface, button)
+  host.replaceChildren(surface, button)
   host.hidden = false
 
   const events = new AbortController()
@@ -50,21 +35,8 @@ export function mountLivePhoto(
   let timer: ReturnType<typeof setTimeout> | undefined
   let suppressClick = false
   let releaseApple: (() => void) | undefined
-  let resumeMusic: (() => void) | undefined
   let fade: Animation | undefined
   let preparedFrame = false
-
-  function originalAudio(enabled: boolean) {
-    if (!video || !sound) return
-    if (enabled) resumeMusic = pauseMusicForOriginal()
-    video.muted = !enabled
-    sound.setAttribute('aria-pressed', String(enabled))
-    sound.title = enabled ? '关闭原声' : '播放原声'
-    if (!enabled) {
-      resumeMusic?.()
-      resumeMusic = undefined
-    }
-  }
 
   function hideVideo() {
     if (fade) {
@@ -96,10 +68,8 @@ export function mountLivePhoto(
     button.hidden = false
     if (!button.disabled) button.textContent = idleLabel
     if (!video) surface.hidden = true
-    if (seek) seek.hidden = true
     if (!video?.src) return
     video.pause()
-    originalAudio(false)
     // Keep only the current completed Web Live mounted for replay.
     const finish = fadeBack && live ? hideVideo : clearVideo
     if (fadeBack && !video.hidden && !video.style.opacity && video.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -116,7 +86,7 @@ export function mountLivePhoto(
     return !signal.aborted && !host.hidden && !document.hidden
   }
 
-  async function play(mode: 'auto' | 'click' | 'hold' | 'sound', automatic?: AbortSignal) {
+  async function play(mode: 'auto' | 'click' | 'hold', automatic?: AbortSignal) {
     if (attempt || button.disabled || !visibleContext()) return
     hideVideo()
     if (video?.error) clearVideo()
@@ -130,7 +100,6 @@ export function mountLivePhoto(
       if (mode === 'auto') return
       button.textContent = primary ? '暂时无法播放' : 'Motion unavailable'
       button.disabled = true
-      if (sound) sound.hidden = true
     }
 
     try {
@@ -140,9 +109,8 @@ export function mountLivePhoto(
         return
       }
       if (!video) return
-      if (primary || movie) button.textContent = live ? '停止 LIVE' : '暂停'
+      if (primary) button.textContent = '停止 LIVE'
       else button.hidden = true
-      if (mode === 'sound') originalAudio(true)
       video.addEventListener('error', unavailable, options)
       video.addEventListener('abort', suspend, options)
       video.addEventListener('ended', () => stop(primary), options)
@@ -151,18 +119,6 @@ export function mountLivePhoto(
         if (!visibleContext()) return stop()
         video.hidden = false
         video.style.removeProperty('opacity')
-      }
-      if (seek) {
-        video.addEventListener('loadedmetadata', () => {
-          if (!Number.isFinite(video.duration)) return
-          seek.max = String(video.duration)
-          seek.value = '0'
-          seek.hidden = false
-        }, options)
-        video.addEventListener('timeupdate', () => { seek.value = String(video.currentTime) }, options)
-        seek.addEventListener('input', () => { video.currentTime = Number(seek.value) }, options)
-        video.addEventListener('pause', () => { button.textContent = '继续' }, options)
-        video.addEventListener('playing', () => { button.textContent = '暂停' }, options)
       }
       if (!video.src) video.src = memory.videoSrc
       else if (video.ended) video.currentTime = 0
@@ -219,51 +175,35 @@ export function mountLivePhoto(
       }
     })
   }
-  if (!movie) {
-    host.addEventListener('pointerdown', event => {
-      if (!event.isPrimary || event.button !== 0 || pointer !== undefined || event.target === sound) return
-      suppressClick = false
-      if (attempt || button.disabled) return
-      autoplay?.cancel()
-      pointer = event.pointerId
-      timer = setTimeout(() => {
-        suppressClick = true
-        void play('hold')
-      }, 200)
-    }, { signal })
-    function pointerEnd(event: PointerEvent) {
-      if (event.pointerId !== pointer) return
-      pointer = undefined
-      clearTimeout(timer)
-      if (holding) stop()
-    }
-    window.addEventListener('pointerup', pointerEnd, { signal })
-    window.addEventListener('pointercancel', pointerEnd, { signal })
-    host.addEventListener('lostpointercapture', pointerEnd, { signal })
-    window.addEventListener('blur', () => {
-      if (holding || pointer !== undefined) stop()
-    }, { signal })
+  host.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0 || pointer !== undefined) return
+    suppressClick = false
+    if (attempt || button.disabled) return
+    autoplay?.cancel()
+    pointer = event.pointerId
+    timer = setTimeout(() => {
+      suppressClick = true
+      void play('hold')
+    }, 200)
+  }, { signal })
+  function pointerEnd(event: PointerEvent) {
+    if (event.pointerId !== pointer) return
+    pointer = undefined
+    clearTimeout(timer)
+    if (holding) stop()
   }
+  window.addEventListener('pointerup', pointerEnd, { signal })
+  window.addEventListener('pointercancel', pointerEnd, { signal })
+  host.addEventListener('lostpointercapture', pointerEnd, { signal })
+  window.addEventListener('blur', () => {
+    if (holding || pointer !== undefined) stop()
+  }, { signal })
   button.addEventListener('click', event => {
     if (suppressClick && event.detail) return
-    if (seek && video && attempt && !seek.hidden) {
-      const current = attempt
-      if (video.paused) void video.play().catch(() => { if (current === attempt) stop() })
-      else video.pause()
-      return
-    }
     const playing = !!attempt
     autoplay?.cancel()
     if (playing) stop()
     else void play('click')
-  }, { signal })
-  sound?.addEventListener('click', () => {
-    if (!video || !visibleContext()) return
-    if (attempt) originalAudio(video.muted)
-    else {
-      autoplay?.cancel()
-      void play('sound')
-    }
   }, { signal })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stop()

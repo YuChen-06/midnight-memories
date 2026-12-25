@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { mountLivePhoto } from '../src/features/live-photo/LivePhotoPlayer.ts'
 import { prepareLiveAutoplay } from '../src/features/live-photo/autoplay.ts'
-import { playback } from '../src/features/music/playback.ts'
+import { moviePolicy, mountMovie } from '../src/features/live-photo/Movie.ts'
 
 class FakeElement extends EventTarget {
   style = { removeProperty(name) { delete this[name] } }
@@ -324,45 +324,90 @@ test('blocked autoplay can replay and only a current first frame replaces the st
   assert.equal(video.src, '')
 })
 
-test('Primary motion video is click-only and original audio restores only interrupted music', async context => {
-  context.mock.timers.enable({ apis: ['setTimeout'] })
+test('only selected movies on supported sites request autoplay', () => {
+  for (const site of ['demo', 'pages', 'primary']) {
+    const policy = (...args) => moviePolicy('motion-video', site, ...args)
+    assert.equal(policy(true, false, false), 'auto')
+    assert.equal(policy(false, false, false), 'manual')
+    assert.equal(policy(true, true, false), 'manual')
+    assert.equal(policy(true, false, true), 'manual')
+    assert.equal(moviePolicy('live-photo', site, true, false, false), 'legacy')
+  }
+  assert.equal(moviePolicy('motion-video', 'personal', true, false, false), 'legacy')
+})
+
+function film(auto = true, hasAudio = true, refusals = 0) {
   installDom()
-  const audio = Object.assign(new EventTarget(), {
-    paused: true, muted: false, play() { this.paused = false }, pause() { this.paused = true },
-    load() {}, removeAttribute() {},
-  })
-  const music = playback(audio, { src: '/music.mp3' }, () => {})
-  const { host, button, video, sound, cleanup } = mounted({ type: 'motion-video', videoSrc: '/clip.mp4' }, { primary: true })
-  assert.deepEqual([button.textContent, sound.textContent], ['播放视频', '原声'])
-  host.dispatchEvent(pointer('pointerdown'))
-  context.mock.timers.tick(1000)
-  assert.equal(video.playCalls, 0)
-  await music.toggle()
-  button.dispatchEvent(new Event('click'))
-  assert.deepEqual([video.muted, audio.paused], [true, false])
-  const seek = host.children[3]
-  assert.ok(seek.hidden)
+  const host = new FakeElement()
+  const owner = new AbortController()
+  const video = new FakeVideo()
+  const calls = []
+  video.paused = true
+  video.play = async () => {
+    calls.push(video.muted)
+    if (calls.length <= refusals) throw new DOMException('', 'NotAllowedError')
+    video.paused = false
+    video.dispatchEvent(new Event('playing'))
+  }
+  video.pause = () => { video.paused = true; video.dispatchEvent(new Event('pause')) }
+  document.createElement = tag => tag === 'video' ? video : new FakeElement()
+  mountMovie(host, { type: 'motion-video', videoSrc: '/clip.mp4', hasAudio }, auto, owner.signal)
+  const [, button, sound, seek] = host.children
+  return { calls, owner, video, button, sound, seek }
+}
+
+test('movie starts from selection, retains seek position, ends once and releases on navigation', () => {
+  const { calls, owner, video, button, sound, seek } = film()
+  const click = target => target.dispatchEvent(new Event('click'))
+  assert.deepEqual(calls, [false])
+  assert.equal(video.playbackRate, 1)
+  assert.equal(video.loop, false)
   video.duration = 12
   video.dispatchEvent(new Event('loadedmetadata'))
-  assert.equal(seek.hidden, false)
   assert.equal(seek.max, '12')
   seek.value = '6'
   seek.dispatchEvent(new Event('input'))
+  click(button)
+  assert.ok(video.paused)
+  click(button)
   assert.equal(video.currentTime, 6)
-  button.dispatchEvent(new Event('click'))
-  assert.equal(video.pauseCalls, 1)
-  video.paused = true
-  button.dispatchEvent(new Event('click'))
-  assert.equal(video.playCalls, 2)
-  sound.dispatchEvent(new Event('click'))
-  assert.deepEqual([video.muted, audio.paused, sound.attributes.get('aria-pressed')], [false, true, 'true'])
+  click(sound)
+  assert.ok(video.muted)
   video.dispatchEvent(new Event('ended'))
-  assert.deepEqual([video.muted, audio.paused], [true, false])
-  await music.toggle()
-  sound.dispatchEvent(new Event('click'))
-  cleanup()
-  assert.deepEqual([video.muted, audio.paused, video.src], [true, true, ''])
-  music.dispose()
+  assert.equal(button.textContent, '重播')
+  assert.equal(video.src, '')
+  click(button)
+  assert.deepEqual(calls, [false, false, true])
+  owner.abort()
+  assert.equal(video.src, '')
+  click(button)
+  assert.equal(calls.length, 3)
+})
+
+test('movie policy fallback, double refusal, cancellation and silent clips', async () => {
+  for (const refusals of [1, 2]) {
+    const { calls, owner, video, button, sound } = film(true, true, refusals)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(calls, [false, true])
+    assert.equal(video.hidden, refusals === 2)
+    if (refusals === 1) {
+      sound.dispatchEvent(new Event('click'))
+      assert.equal(video.muted, false)
+      assert.equal(calls.length, 2)
+    } else assert.equal(button.textContent, '播放视频')
+    owner.abort()
+  }
+  const cancelled = film(true, true, 1)
+  cancelled.owner.abort()
+  await Promise.resolve()
+  assert.equal(cancelled.calls.length, 1)
+  const silent = film(true, false)
+  assert.ok(silent.sound.hidden)
+  assert.deepEqual(silent.calls, [true])
+  silent.owner.abort()
+  const manual = film(false)
+  assert.equal(manual.video.src, '')
+  manual.owner.abort()
 })
 
 test('Primary cancels the startup buffer and never revives a departed selection', context => {

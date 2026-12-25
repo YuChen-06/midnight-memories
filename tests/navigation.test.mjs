@@ -164,3 +164,17 @@ test('tree slot order is independent of covers and opens the owning group', () =
   nav.back()
   assert.equal(nav.state, 'tree')
 })
+
+test('a wheel burst owns one axis, respects scale and permits deliberate reversal', async () => {
+  const { pageWheel } = await import('../src/app/PageGesture.ts')
+  const wheel = pageWheel()
+  const send = (timeStamp, deltaX, deltaY, deltaMode = 0, ctrlKey = false) =>
+    wheel({ timeStamp, deltaX, deltaY, deltaMode, ctrlKey }, 600)
+  assert.equal(send(1, 2, 2, 1), 0)
+  assert.equal(send(10, 90, 1, 1), 1)
+  assert.equal(send(20, 0, 55), 0)
+  assert.equal(send(30, 0, -49), -1)
+  assert.equal(send(350, 1, 0, 2), 1)
+  assert.equal(send(700, -100, 0, 0, true), 0)
+  assert.equal(send(710, -50, 0), -1)
+})

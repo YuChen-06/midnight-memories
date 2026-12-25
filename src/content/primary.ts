@@ -62,7 +62,7 @@ export function validatePrimaryContent(value: unknown): asserts value is Primary
       ? ['id', 'groupId', 'title', 'date', 'note', 'thumbnail', 'medium', 'image', 'aspectRatio', 'featured', 'type']
       : memory.type === 'live-photo'
         ? ['id', 'groupId', 'title', 'date', 'note', 'thumbnail', 'medium', 'image', 'aspectRatio', 'featured', 'type', 'photoSrc', 'videoSrc', 'photoTime']
-        : ['id', 'groupId', 'title', 'date', 'note', 'thumbnail', 'medium', 'image', 'aspectRatio', 'featured', 'type', 'videoSrc'], required)
+        : ['id', 'groupId', 'title', 'date', 'note', 'thumbnail', 'medium', 'image', 'aspectRatio', 'featured', 'type', 'videoSrc', 'hasAudio'], required)
     checkMemoryMedia(memory)
   })
   const letter = content.letter

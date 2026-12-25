@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { playback, pauseMusicForOriginal } from '../src/features/music/playback.ts'
+import { playback, lowerMusicForOriginal } from '../src/features/music/playback.ts'
 
 function track(config = {}) {
   const audio = Object.assign(new EventTarget(), {
@@ -133,17 +133,28 @@ test('manual adjustment during a pending policy decision prevents any later retr
   player.dispose()
 })
 
-test('original audio interrupts a buffered track even after a decoder warning', async () => {
-  const { player, audio } = track()
+test('ducking follows the latest volume, track and owner, never restarting a user pause', async () => {
+  const { player, audio } = track({ next: { src: 'two.mp3', title: 'Two' } })
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
   await player.toggle()
   audio.error = { code: 3 }
   audio.readyState = 4
-  const resume = pauseMusicForOriginal()
-  assert.equal(audio.paused, true)
-  resume()
+  const old = lowerMusicForOriginal()
+  await wait(260)
   assert.equal(audio.paused, false)
-  audio.readyState = 0
-  pauseMusicForOriginal()()
+  assert.ok(Math.abs(audio.volume - .108) < .001)
+  audio.error = null
+  const restore = lowerMusicForOriginal()
+  old()
+  player.setVolume(.4)
+  audio.dispatchEvent(new Event('ended'))
+  assert.equal(audio.src, 'two.mp3')
+  await wait(260)
+  assert.ok(Math.abs(audio.volume - .072) < .001)
+  await player.toggle()
+  restore()
+  await wait(520)
+  assert.equal(audio.volume, .4)
   assert.equal(audio.paused, true)
   player.dispose()
 })

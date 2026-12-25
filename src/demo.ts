@@ -68,7 +68,7 @@ export async function boot(signal: AbortSignal) {
     } }
     if (album === true) {
       const { loadPrimaryContent } = await import('./content/primary')
-      const privateContent = await loadPrimaryContent(scoped, lock)
+      const content = loadPrimaryContent(scoped, lock)
       let checking = false
       const checkSession = async () => {
         if (checking) return
@@ -85,8 +85,12 @@ export async function boot(signal: AbortSignal) {
         if ((media instanceof HTMLMediaElement || media instanceof HTMLImageElement) &&
           media.currentSrc.startsWith(location.origin + '/primary-content/')) void checkSession()
       }, { capture: true, signal: scoped })
-      config.experience = { ...config.experience, letter: privateContent.letter }
-      config.loadManifest = async () => privateContent.manifest
+      config.experience = { ...config.experience }
+      config.loadManifest = async () => {
+        const privateContent = await content
+        config.experience.letter = privateContent.letter
+        return privateContent.manifest
+      }
     }
     const logout = document.createElement('button')
     logout.id = 'logout'
