@@ -23,18 +23,19 @@ export async function launch(signal: AbortSignal, config: RuntimeConfig) {
     })
     if (signal.aborted) return
   }
-  if (!experience.privateBuild && experience.music.enabled) startMusic(signal, experience)
+  const observePreview = !experience.privateBuild && experience.music.enabled ? startMusic(signal, experience) : undefined
   const [{ start }, resolvedManifest] = await Promise.all([config.loadApp(), config.loadManifest()])
   if (signal.aborted) return
   validateManifest(resolvedManifest)
   signal.addEventListener('abort', start(resolvedManifest, experience), { once: true })
+  observePreview?.()
   if (experience.privateBuild && experience.music.enabled) startMusic(signal, experience)
 }
 
 function startMusic(signal: AbortSignal, experience: RuntimeConfig['experience']) {
   const host = document.querySelector<HTMLElement>('#music')!
   const toggle = document.querySelector<HTMLButtonElement>('#music-toggle')!
-  const { root, play } = musicWidget(host, toggle, experience.music, signal)
+  const { root, play, observePreview } = musicWidget(host, toggle, experience.music, signal)
   let dispose: (() => void) | undefined
   function open(event?: MouseEvent) {
     if (dispose) return
@@ -55,4 +56,5 @@ function startMusic(signal: AbortSignal, experience: RuntimeConfig['experience']
     host.replaceChildren(toggle)
     host.hidden = true
   }, { once: true })
+  return observePreview
 }

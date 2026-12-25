@@ -30,12 +30,12 @@ export function musicWidget(host: HTMLElement, toggle: HTMLButtonElement, config
   toggle.title = '展开播放器'
   toggle.setAttribute('aria-label', toggle.title)
   toggle.setAttribute('aria-expanded', 'false')
-  movable(host, root, toggle, signal)
-  return { root, play }
+  const observePreview = movable(host, root, toggle, signal)
+  return { root, play, observePreview }
 }
 
 function movable(host: HTMLElement, root: HTMLElement, toggle: HTMLButtonElement, signal: AbortSignal) {
-  const obstacles = [...document.querySelectorAll<HTMLElement>('#collection, .hints, .tools, #hand-preview')]
+  const obstacles = [...document.querySelectorAll<HTMLElement>('#collection, .hints, .tools')]
   let reserved: DOMRect[] = []
   let edgesX: number[] = []
   let edgesY: number[] = []
@@ -181,7 +181,6 @@ function movable(host: HTMLElement, root: HTMLElement, toggle: HTMLButtonElement
     event.preventDefault()
     event.stopPropagation()
   }, { signal })
-  document.querySelector('#hand-preview')?.addEventListener('previewmove', () => measure(), { signal })
   const observer = new ResizeObserver(measure)
   for (const item of [host, root, ...obstacles]) observer.observe(item)
   signal.addEventListener('abort', () => {
@@ -189,4 +188,12 @@ function movable(host: HTMLElement, root: HTMLElement, toggle: HTMLButtonElement
     finish()
   }, { once: true })
   measure()
+  // The music widget can be ready before the scene inserts the camera panel.
+  return () => {
+    const panel = document.querySelector<HTMLElement>('#hand-preview')
+    if (!panel || signal.aborted) return
+    obstacles.push(panel)
+    observer.observe(panel)
+    panel.addEventListener('previewmove', () => measure(), { signal })
+  }
 }
