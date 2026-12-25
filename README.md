@@ -1,40 +1,50 @@
 # Christmas Tree Memory
 
-**[Explore the tree](https://tree.ychub.xyz/)** · [GitHub Pages mirror](https://yuchen-06.github.io/midnight-memories/) · [9-second tour](docs/screenshots/tour.mp4) · [简体中文](README.zh-CN.md)
+中文 · [English](README.en.md)
 
-Turn a starlit 3D Christmas tree, open a hanging photo, or follow the gold ribbon to a sealed letter. The demo includes 50 synthetic prints across five albums and an illustrated reading mode for devices without WebGL.
+转一转圣诞树，点开枝头的照片。沿着金色缎带，还能找到一封信。
 
-In **First Snow**, try print 3 for falling snow and print 6 for a short film with sound. Both animations were made for this demo.
+[![9 秒导览，蓝色圣诞树下展开初雪相册，雪人旁浮现手记，金色丝带松开后露出信纸](docs/screenshots/tour.gif)](docs/screenshots/tour.mp4)
 
-Open a film to try its soundtrack once. If your browser blocks sound, use **开启原声** to unmute in place or **播放视频** to start. Music softens during dialogue. Reduced motion and data saving keep the poster until you press play.
+**[点亮圣诞树](https://tree.ychub.xyz/)**
 
-Open **Christmas** to try two pages. Swipe or drag across the prints, scroll over the row, or use the page buttons or arrow keys. Inside a print the arrows browse individual memories.
+## 从哪里开始
 
-![A star above a tree of blue lights, hanging prints and a sealed envelope by the lake](docs/screenshots/tree.webp)
+- 点树梢下的金色雪花，打开 **First Snow**。第 5 张里，雪人戴走了谁的帽子？点开照片，看看旁边的手记。
+- 回到第 3 张，点 **Play Motion Photo** 看路灯下的雪。第 6 张里还有一列小火车。
+- 点金色小树打开 **Christmas**，在相片上向左滑动或拖动，翻到第二页。点空白处回到树前，找找带红色蜡封的信。
 
-| First Snow | The Porch Light | A small invitation |
-| --- | --- | --- |
-| ![Winter prints arranged in an arc](docs/screenshots/collection.webp) | ![A cabin in the snow and a note about the porch light](docs/screenshots/viewer.webp) | ![The open invitation to meet under the midnight tree](docs/screenshots/letter.webp) |
+五本相册共收录 50 张合成相片。动画、音乐和信件也都为演示而作。
 
-## Explore
+<details>
+<summary>看清细节</summary>
 
-- Drag to rotate and pinch or scroll to zoom. Select a gold symbol to open an album, then tap an empty area to return.
-- Open a print, browse with **←** and **→**, and press **Esc** to close. Select the envelope to read the letter.
-- Use **Tab** and **Enter** to reach the album index for keyboard access or when WebGL is unavailable. The public demo attempts a quiet music start and keeps the player available when the browser requires a gesture.
-- Drag the track title or the minimized note to move the player. Minimizing preserves playback. Tap the note to reopen it. Use the arrow keys to nudge it and **Home** to reset. The chevron expands the controls. **Esc** closes help and returns focus to the question mark.
-- For optional hand control, choose the hand icon and **Enable Hand Control**. An open palm gently stirs the nearby starlight. Hand input does not select photos or operate controls, and camera images stay on your device. Folding the preview keeps the camera active. Tap the hand icon again to stop it.
-- When WebGL is unavailable, select a print or the envelope on the illustrated tree, or use the full index. If the app fails to load, choose **直接阅读** for a lightweight reader.
-- A detail view flies in with its thumbnail and hands off to the highest-quality sanitized image without changing the established frame. Notes appear below the album name, and empty notes stay empty.
-- The public mirror may prepare hand assets when you focus the hand button or open its explanation. This never requests the camera. `getUserMedia` still runs only after **Enable Hand Control**.
+[完整树景](docs/screenshots/tree.webp) · [9 秒高清导览（静音 MP4）](docs/screenshots/tour.mp4)
 
-## Run locally
+![First Snow 的十张冬日相片在树下排成弧线](docs/screenshots/collection.webp)
 
-Use Node.js 24. Run `npm ci` and `npm run dev -- --mode demo` for the synthetic tree. To make your own album, start with `private.example` and the [author guide](deploy/README.md).
+![夕阳下的雪人戴着黑帽子和红围巾，右侧写着一段手记](docs/screenshots/viewer.webp)
 
-Run `npm run test:release` to check playback, paging and the Pages subpath with synthetic media.
+![展开的邀请信约你在初雪时到树下相见](docs/screenshots/letter.webp)
 
-## Credits
+</details>
 
-Built with Vite, TypeScript, Three.js and GSAP. The project has no license of its own yet.
+<details>
+<summary>键盘、声音、手势与阅读模式</summary>
 
-[Credits and licenses](docs/REFERENCES.md) · [GitHub](https://github.com/YuChen-06/midnight-memories)
+- 按 **Tab** 找到相册索引，按 **Enter** 打开。用 **←** **→** 翻页，打开照片后逐张浏览。按 **Esc** 返回。
+- 如果没听到音乐，点播放器的播放键。打开短片时会尝试播放一次原声，背景乐随之变轻。若浏览器限制播放，点 **开启原声** 或 **播放视频**。
+- 想用手掌拨动星光，点手掌图标，再选 **启用手势**。摄像头仅在你主动启用后打开，画面只在本机处理。收起预览后摄像头仍在运行，再点手掌图标即可关闭。
+- 没有 WebGL 时，可从插画树或相册索引阅读。互动版加载失败时，选 **直接阅读**。
+
+</details>
+
+## 做一棵自己的树
+
+先用 Node.js 24 在仓库根目录运行 `npm ci`，再运行 `npm run dev -- --mode demo` 预览示例。
+
+想换上自己的照片、写信或配乐？从[作者指南](docs/AUTHOR.md)开始。
+
+[GitHub Pages 镜像](https://yuchen-06.github.io/midnight-memories/) · [资料与致谢](docs/REFERENCES.md)
+
+项目尚未指定整体许可证。第三方组件各自适用其原有许可。

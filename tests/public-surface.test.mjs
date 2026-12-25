@@ -4,13 +4,15 @@ import { test } from 'node:test'
 
 const read = file => readFileSync(file, 'utf8')
 const pkg = JSON.parse(read('package.json'))
-const guides = ['README.md', 'README.zh-CN.md'].map(file => [file, read(file)])
+const guides = ['README.md', 'README.en.md'].map(file => [file, read(file)])
 const worker = 'https://tree.ychub.xyz/'
 const pages = 'https://yuchen-06.github.io/midnight-memories/'
-const screenshots = ['tree', 'collection', 'viewer', 'letter'].map(name => `docs/screenshots/${name}.webp`)
+const tour = 'docs/screenshots/tour.gif'
+const movie = 'docs/screenshots/tour.mp4'
+const screenshots = ['collection', 'viewer', 'letter'].map(name => `docs/screenshots/${name}.webp`)
 
 function publicUrl(url) {
-  return url === worker || url === pages || /^https:\/\/github\.com\/[^\s\\]+$/.test(url)
+  return url === worker || url === pages || url === 'https://github.com/YuChen-06/midnight-memories'
 }
 
 test('the README allowlist excludes other origins and variants of the demo URLs', () => {
@@ -37,9 +39,18 @@ test('package and lockfile agree on the release version', () => {
   assert.equal(lock.packages[''].version, pkg.version)
 })
 
+test('the default README is Chinese and the former Chinese URL links to both editions', () => {
+  const [chinese, english] = guides.map(([, source]) => source)
+  assert.ok(chinese.startsWith('# Christmas Tree Memory\n\n中文 · [English](README.en.md)\n\n'))
+  assert.ok(english.startsWith('# Christmas Tree Memory\n\n[中文](README.md) · English\n\n'))
+  assert.match(chinese, /^## 从哪里开始$/m)
+  assert.match(english, /^## Where to start$/m)
+  assert.equal(read('README.zh-CN.md').trim(), '[中文首页](README.md) · [English](README.en.md)')
+})
+
 test('both languages offer the same public links and media', () => {
   const targets = guides.map(([, source]) => [...source.matchAll(/\]\(([^)]+)\)/g)]
-    .map(match => match[1]).filter(link => !/^README(?:\.zh-CN)?\.md$/.test(link)).sort())
+    .map(match => match[1]).filter(link => !/^README(?:\.en)?\.md$/.test(link)).sort())
   assert.deepEqual(targets[0], targets[1])
 })
 
@@ -53,24 +64,39 @@ for (const [file, source] of guides) {
       assert.ok(publicUrl(url), 'Unexpected external URL')
     }
     for (const link of links) {
-      if (publicUrl(link) || link === 'deploy/README.md') continue
-      assert.match(link, /^(?:README(?:\.zh-CN)?\.md|docs\/(?:[\w-]+\.md|screenshots\/[\w.-]+))$/)
+      if (publicUrl(link)) continue
+      assert.match(link, /^(?:README(?:\.en)?\.md|docs\/(?:[\w-]+\.md|screenshots\/[\w.-]+))$/)
       assert.ok(existsSync(link), `Missing local link in ${file}`)
     }
-    assert.ok(links.includes(file === 'README.md' ? 'README.zh-CN.md' : 'README.md'))
+    assert.ok(links.includes(file === 'README.md' ? 'README.en.md' : 'README.md'))
     assert.ok(links.includes('docs/REFERENCES.md'))
-    assert.ok(links.includes('docs/screenshots/tour.mp4'))
-    const images = [...source.matchAll(/!\[[^\]]+\]\(([^)]+)\)/g)].map(match => match[1])
-    assert.deepEqual(images, screenshots)
+    assert.ok(links.includes('docs/AUTHOR.md'))
+    assert.ok(links.includes('docs/screenshots/tree.webp'))
+    assert.ok(links.includes(movie))
+    const hero = source.match(/^\[!\[([^\]]+)\]\(([^)]+)\)\]\(([^)]+)\)$/m)
+    assert.ok(hero && hero[2] === tour && hero[3] === movie, 'Preview must open the HD film')
+    const intro = source.slice(0, hero.index).trim().split('\n\n')
+    assert.equal(intro.length, 3)
+    assert.doesNotMatch(intro[2], /[\n\[<]/)
+    assert.ok(hero.index < source.indexOf(worker) && source.indexOf(worker) < source.indexOf(pages))
+    assert.doesNotMatch(source, /<(?:img|iframe|video|source|script|object|embed|link|style)\b/i)
+    const images = [...source.matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)]
+    assert.ok(images.every(([, alt]) => alt.trim().length > 0))
+    assert.deepEqual(images.map(([, , path]) => path), [tour, ...screenshots])
   })
 
   test(`${file} presents the experience without private deployment details`, () => {
     assert.doesNotMatch(source, /```|~~~|\b(?:npx|pnpm|yarn|wrangler|git clone|cp -R|CTM_CONTENT)\b/i)
     assert.match(source, /npm ci.*npm run dev -- --mode demo/)
-    assert.doesNotMatch(source.replace('deploy/README.md', ''), /\b(?:pin|softgate|privateBuild|dist(?:-personal|-sample)?|deploy)\b|(?:private(?:\.example)?|public)\/|\.env\b|部署|口令|密码/i)
+    assert.doesNotMatch(source, /\b(?:pin|softgate|privateBuild|dist(?:-personal|-sample)?|deploy)\b|(?:private(?:\.example)?|public)\/|\.env\b|部署|口令|密码/i)
     assert.doesNotMatch(source, /skip[ -]?intro|跳过(?:开场|片头|入场|序章)/i)
     assert.doesNotMatch(source, /\bMemories\b|pinch to choose|捏合选中|食指指向挂饰/)
-    assert.match(source, /Tab.*Enter|Tab.*Enter/)
+    assert.match(source, /Tab.*Enter/)
+    assert.match(source, /Esc/)
+    assert.match(source, /Node\.js 24/)
+    assert.match(source, /WebGL.*直接阅读/)
+    assert.match(source, /启用手势.*(?:本机处理|on your device)/)
+    assert.match(source, /收起预览后摄像头仍在运行|Folding the preview leaves the camera on/)
   })
 }
 
