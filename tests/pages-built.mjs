@@ -37,7 +37,7 @@ test('frozen Pages subpath supports touch, keyboard and independent reading', as
       assert.equal(new URL(await clip.evaluate(v => v.currentSrc)).pathname, `/midnight-memories/demo/0${index}.mp4`)
     }
     await page.tap('#viewer .close')
-    await page.tap('[data-fallback-group="3"]')
+    await page.locator('#fallback nav button').nth(3).tap()
     await page.tap('#read-next')
     assert.equal(await page.textContent('#count'), '11 / 12')
     await page.tap('#read-prev')
