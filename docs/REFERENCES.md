@@ -49,7 +49,7 @@ Links pin the reviewed default-branch commits. Versions come from project manife
 
 The [Starlit Christmas Tree README](https://github.com/wangxj26/starlit-christmas-tree/blob/6d4a05dc026c096dfd247a1fc470900a48edd188/README.md) describes touch fallback and aspect-aware camera framing. Its [Apache 2.0 license](https://github.com/wangxj26/starlit-christmas-tree/blob/6d4a05dc026c096dfd247a1fc470900a48edd188/LICENSE) and [NOTICE](https://github.com/wangxj26/starlit-christmas-tree/blob/6d4a05dc026c096dfd247a1fc470900a48edd188/NOTICE) identify an upstream Gemini tree. This was a design reference only. No assets, shaders or third-party bundles were copied.
 
-The license observations below refer to root files at the linked revisions. A missing root license file alone establishes no permission to reuse code, artwork or recordings.
+The license observations below refer to root files at the linked revisions. A missing root license file does not by itself grant permission to reuse code, artwork or recordings.
 
 | Projects | Root license at the studied revision |
 | --- | --- |
@@ -135,5 +135,5 @@ Commit `c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3`
 - [GitHub CLI repository creation](https://cli.github.com/manual/gh_repo_create) covers publishing an existing local checkout.
 - [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/) informed separate asset directories and preview settings. The personal Worker handles only unmatched requests.
 - [ImageMagick command-line documentation](https://imagemagick.org/script/command-line-processing.php) informs local orientation correction, metadata stripping and bounded WebP variants. ImageMagick is a local preparation tool and is not bundled into the browser build.
-- [Cloudflare secrets](https://developers.cloudflare.com/workers/configuration/secrets/), [versions](https://developers.cloudflare.com/workers/wrangler/commands/versions/), [rollback limits](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/), [rate-limit keys](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) and [Worker-first routing](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/).
-- [Playwright browser installation](https://playwright.dev/docs/browsers). Local release checks use the versions in the lockfile.
+- The protected Primary deployment relies on Cloudflare [secrets](https://developers.cloudflare.com/workers/configuration/secrets/), [versions](https://developers.cloudflare.com/workers/wrangler/commands/versions/), [rollback limits](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/), [rate-limit keys](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) and [Worker-first routing](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/).
+- Local release checks use the [Playwright browser installation](https://playwright.dev/docs/browsers) versions pinned in the lockfile.
