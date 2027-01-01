@@ -1,8 +1,8 @@
 # Christmas Tree Memory credits and references
 
-The repository has no project-wide license. Third-party terms apply to their own components. The design studies below informed the presentation and interaction design. No code or media from those studies was incorporated into the app.
+The repository has no project-wide license. Third-party terms apply to their own components. The design studies below informed the presentation and interaction design; no code or media from those studies was incorporated into the app.
 
-## What ships
+## Shipped components
 
 | Component | Use and attribution |
 | --- | --- |
@@ -11,11 +11,12 @@ The repository has no project-wide license. Third-party terms apply to their own
 | [Cormorant Garamond](https://github.com/CatharsisFonts/Cormorant) | Title and letter, weights 600 and 500. © 2015 The Cormorant Project Authors. |
 | [DM Sans](https://github.com/googlefonts/dm-fonts) | Controls, weight 500. © 2014 The DM Sans Project Authors. |
 | [Caveat](https://github.com/googlefonts/caveat) | Handwriting, Google Fonts v23 Latin variable WOFF2. © 2014 The Caveat Project Authors. |
+| [LXGW WenKai 1.530](https://github.com/lxgw/LxgwWenKai) | Notes and letter, Regular WOFF2 subset covering the public GB2312 repertoire, ASCII, common punctuation and full-width characters. © 2021–2026 LXGW and © 2020 The Klee Project Authors, [SIL Open Font License 1.1 with reserved font names](../src/styles/WenKai-OFL.txt). |
 | Demo media | Synthetic illustrations and lake backdrop. The sample landscapes derive from the lake. “Midnight snowfall” is an original 24-second MP3 loop synthesized from layered sine tones, envelopes and stereo echoes. |
 
-The local development override for the supplied MP3 is ignored and served only from loopback with range support. It is not part of the public Demo or Pages build. The GD Studio API was reviewed for this purpose and its page states CC BY-NC 4.0, prohibits commercial use and asks API users to credit the service. No API track or unverified recording is shipped.
+The local development override for the supplied MP3 is ignored and served only from loopback with range support. It is not part of the public Demo or Pages build. The GD Studio API page states CC BY-NC 4.0, prohibits commercial use and asks API users to credit the service. No API track or unverified recording is shipped.
 
-All three fonts use SIL Open Font License 1.1. The [build](../vite.config.ts) combines the Cormorant Garamond and DM Sans notices from Fontsource 5.3.1 with the [Caveat notice](../src/features/letter/Caveat-OFL.txt) in `font-licenses.txt`. Chinese text uses system fonts.
+All four fonts use SIL Open Font License 1.1. The [build](../vite.config.ts) combines the Cormorant Garamond and DM Sans notices from Fontsource 5.3.1 with the Caveat and LXGW WenKai notices in `font-licenses.txt`. Latin text uses the bundled Cormorant Garamond, DM Sans and Caveat fonts. Chinese text outside notes and the letter uses system fonts; notes and the letter use the bundled WenKai subset.
 
 ## Playback, gestures and rendering
 
@@ -30,7 +31,7 @@ All three fonts use SIL Open Font License 1.1. The [build](../vite.config.ts) co
 
 ## Design studies
 
-### Interaction and tooling review · 2026-12-15
+### Interaction and tooling review (2026-12-15)
 
 Links pin the reviewed default-branch commits. Versions come from project manifests. The review covered source and design only. The Timo8848 revision below was unchanged.
 
@@ -45,12 +46,10 @@ Links pin the reviewed default-branch commits. Versions come from project manife
 | [React Bits](https://github.com/DavidHDev/react-bits/tree/e3c1ea9d2202df96f8a276b3249d998c56a9b956/src/ts-default) · MIT + Commons Clause 1.0 | `Components/GlassSurface`, `Components/Lanyard` and `Micro/FlipCard` for surface and card interaction design. |
 | [Three.js 0.187.0](https://github.com/mrdoob/three.js/tree/ea70e629f84fd161cb94c3f8514047d09982eb84) · MIT | `src/materials/ShaderMaterial.js` uniforms compared with paired render targets in `examples/jsm/misc/GPUComputationRenderer.js`. |
 | [cannon-es 0.20.0](https://github.com/pmndrs/cannon-es/blob/dd971c4a604acdbb211955382e7a80de1f31edfb/examples/threejs_cloth.html#L123) · MIT | Neighbor distance constraints in `examples/threejs_cloth.html`. |
-| [GSAP skills](https://github.com/greensock/gsap-skills/tree/aed9cfd3277740755f6bfc1155c7aa645403b760/skills) · MIT | `gsap-timeline` and `gsap-performance` guides. The runtime has its own license above. |
-| [Playwright MCP 0.0.87](https://github.com/microsoft/playwright-mcp/blob/6d2551e5868811e31f022f841de0edd282483dd2/cli.js) · Apache-2.0 | `cli.js` and [session documentation](https://playwright.dev/mcp/introduction). Project tests use Playwright directly. |
 
 The [Starlit Christmas Tree README](https://github.com/wangxj26/starlit-christmas-tree/blob/6d4a05dc026c096dfd247a1fc470900a48edd188/README.md) describes touch fallback and aspect-aware camera framing. Its [Apache 2.0 license](https://github.com/wangxj26/starlit-christmas-tree/blob/6d4a05dc026c096dfd247a1fc470900a48edd188/LICENSE) and [NOTICE](https://github.com/wangxj26/starlit-christmas-tree/blob/6d4a05dc026c096dfd247a1fc470900a48edd188/NOTICE) identify an upstream Gemini tree. This was a design reference only. No assets, shaders or third-party bundles were copied.
 
-License observations refer to root files at the linked revisions. A missing root license file alone establishes no permission to reuse code, artwork or recordings.
+The license observations below refer to root files at the linked revisions. A missing root license file alone establishes no permission to reuse code, artwork or recordings.
 
 | Projects | Root license at the studied revision |
 | --- | --- |
@@ -64,7 +63,6 @@ License observations refer to root files at the linked revisions. A missing root
 - [TheWind-upBird/christmas-memory](https://github.com/TheWind-upBird/christmas-memory/blob/6c717c2b01536ea211615f4d3e45a46ff3e28a09/README.md) presents the gift in two languages and credits its inspiration.
 - [timotechnology/christmas-tree](https://github.com/timotechnology/christmas-tree/blob/9027e8a6139c1cef53ce9e8a1209019fe165b21f/README.md) separates highlights, controls, setup and fallback.
 - [mrfeixiang/christmas-tree-3d](https://github.com/mrfeixiang/christmas-tree-3d/blob/e22c355c880f0c4d032fa7a685e14362cbb085ce/README.md) explains how to operate the experience and music. No tracks were imported.
-
 - [Envelope-reveal, EnvelopeHero.jsx](https://github.com/sri-thinesh/Envelope-reveal/blob/7424097ba2e5e8aa5b1611a05668ddc5492183be/src/components/EnvelopeHero.jsx) coordinates the seal, flap and paper on a GSAP timeline. Our dialog coordinates the paper layers with the existing camera lock.
 - [3D-Love-Letter, style.css](https://github.com/yuktrium/3D-Love-Letter/blob/fdec7ef5bf6e339c4f68b52f2c3e93e3af3e04d1/style.css) informed the visual study of floating envelopes and overlapping paper. Our hanging ornament uses Three.js geometry.
 - [heart-envelope-animation, js/script.js](https://github.com/its-aleezA/heart-envelope-animation/blob/24acae949b29f935ebebd4a3b5926b43b4e46468/js/script.js) informed the study of editable notes and repeat openings. Our invitation uses a typed record and clears its per-opening listeners.
@@ -75,14 +73,18 @@ License observations refer to root files at the linked revisions. A missing root
 - **Wlarskog/gesture-particles** falls back to [mouse input](https://github.com/Wlarskog/gesture-particles/blob/143b75c7ea86b72204951e0d12ab3497003160c8/src/input/InputManager.ts#L33-L72) when hand data is missing and [samples before updating particles](https://github.com/Wlarskog/gesture-particles/blob/143b75c7ea86b72204951e0d12ab3497003160c8/src/main.ts#L216-L239). This informed the separation of input and rendering so mouse and keyboard remain usable.
 - **KD-Long/Particles-Cursor-Animation** projects the [pointer onto a plane](https://github.com/KD-Long/Particles-Cursor-Animation/blob/b786679699b1d2c7a3b4aa362a0895e0d9528e34/src/components/Experience.jsx#L76-L124) and uses a [fading canvas trail](https://github.com/KD-Long/Particles-Cursor-Animation/blob/b786679699b1d2c7a3b4aa362a0895e0d9528e34/src/components/Canvas2D.jsx#L52-L94) for [vertex displacement](https://github.com/KD-Long/Particles-Cursor-Animation/blob/b786679699b1d2c7a3b4aa362a0895e0d9528e34/src/shaders/particles/vertex.glsl#L29-L38). Our tree and ribbon share pointer uniforms.
 
-## Release engineering references
+### Control surfaces and motion
 
-- [Vite build](https://vite.dev/guide/build.html) and [static deployment](https://vite.dev/guide/static-deploy.html) informed Rolldown chunk grouping, preload error handling and the repository base.
-- [Cloudflare Static Assets](https://developers.cloudflare.com/workers/static-assets/), [headers](https://developers.cloudflare.com/workers/static-assets/headers/) and [version skew](https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/) informed cache rules and checks for missing chunks.
-- [Workers Previews](https://developers.cloudflare.com/workers/previews/get-started/), [custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) and [rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) informed the deployment guide.
-- [GitHub CLI repository creation](https://cli.github.com/manual/gh_repo_create) covers publishing an existing local checkout.
-- [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/) informed separate asset directories and preview settings. The personal Worker handles only unmatched requests.
-- [ImageMagick command-line documentation](https://imagemagick.org/script/command-line-processing.php) informs local orientation correction, metadata stripping and bounded WebP variants. ImageMagick is a local preparation tool and is not bundled into the browser build.
+Design references only. The local CSS and GSAP transitions use no imported designs or assets.
+
+- [Apple Materials](https://developer.apple.com/design/human-interface-guidelines/materials) and [Meet Liquid Glass](https://developer.apple.com/videos/play/wwdc2025/219/) informed the separation of controls from printed content. The web implementation uses a masked highlight and [backdrop-filter](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/backdrop-filter) with an opaque fallback.
+- [WAI-ARIA modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) informed keyboard dismissal and returning focus to the help button.
+
+### Visual polish and materials
+
+- [Kube’s displacement experiments](https://kube.io/blog/liquid-glass-css-svg/) and [Nordify](https://github.com/nordify/css-liquid-glass) informed the line test. The rounded edge map is generated locally. Engines without the tested backdrop path keep CSS highlights.
+- [Three.js SMAAPass](https://threejs.org/docs/pages/SMAAPass.html) informed the r187 comparison. The selected path uses conditional 2× MSAA.
+- [The Met collection](https://www.metmuseum.org/art/collection/search/747571) and [Paper001](https://ambientcg.com/view?id=Paper001) were visual references. Paper folds, ties and the seal are drawn locally. No third-party texture, component or illustration was incorporated.
 
 ## Original scene studies
 
@@ -125,22 +127,13 @@ Commit `c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3`
 - [src/ts-default/Animations/Ribbons/Ribbons.tsx](https://github.com/DavidHDev/react-bits/blob/c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3/src/ts-default/Animations/Ribbons/Ribbons.tsx#L421-L448) varies strip width along a pointer trail. Apply the width profile to our custom flat ribbon along its tree spiral. Skip the cursor tracking and separate WebGL renderer.
 - [src/ts-default/Components/SpotlightCard/SpotlightCard.tsx](https://github.com/DavidHDev/react-bits/blob/c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3/src/ts-default/Components/SpotlightCard/SpotlightCard.tsx#L144-L197) centers a radial highlight on a focused child or follows the pointer. Give dialog controls equivalent keyboard and pointer feedback while preserving a visible focus outline.
 
-### Primary operations and browser checks
+## Release engineering references
 
-Documentation only. No external artwork or component source added for M8.1.
-
+- [Vite build](https://vite.dev/guide/build.html) and [static deployment](https://vite.dev/guide/static-deploy.html) informed Rolldown chunk grouping, preload error handling and the repository base.
+- [Cloudflare Static Assets](https://developers.cloudflare.com/workers/static-assets/), [headers](https://developers.cloudflare.com/workers/static-assets/headers/) and [version skew](https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/) informed cache rules and checks for missing chunks.
+- [Workers Previews](https://developers.cloudflare.com/workers/previews/get-started/), [custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) and [rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) informed the deployment guide.
+- [GitHub CLI repository creation](https://cli.github.com/manual/gh_repo_create) covers publishing an existing local checkout.
+- [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/) informed separate asset directories and preview settings. The personal Worker handles only unmatched requests.
+- [ImageMagick command-line documentation](https://imagemagick.org/script/command-line-processing.php) informs local orientation correction, metadata stripping and bounded WebP variants. ImageMagick is a local preparation tool and is not bundled into the browser build.
 - [Cloudflare secrets](https://developers.cloudflare.com/workers/configuration/secrets/), [versions](https://developers.cloudflare.com/workers/wrangler/commands/versions/), [rollback limits](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/), [rate-limit keys](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) and [Worker-first routing](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/).
 - [Playwright browser installation](https://playwright.dev/docs/browsers). Local release checks use the versions in the lockfile.
-
-### Control surfaces and motion
-
-Design references only. The local CSS and GSAP transitions use no imported designs or assets.
-
-- [Apple Materials](https://developer.apple.com/design/human-interface-guidelines/materials) and [Meet Liquid Glass](https://developer.apple.com/videos/play/wwdc2025/219/) informed the separation of controls from printed content. The web implementation uses a masked highlight and [backdrop-filter](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/backdrop-filter) with an opaque fallback.
-- [WAI-ARIA modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) informed keyboard dismissal and returning focus to the help button.
-
-### M8.2 visual review
-
-- [Kube’s displacement experiments](https://kube.io/blog/liquid-glass-css-svg/) and [Nordify](https://github.com/nordify/css-liquid-glass) informed the line test. The rounded edge map is generated locally. Engines without the tested backdrop path keep CSS highlights.
-- [Three.js SMAAPass](https://threejs.org/docs/pages/SMAAPass.html) informed the r187 comparison. The selected path uses conditional 2× MSAA.
-- [The Met collection](https://www.metmuseum.org/art/collection/search/747571) and [Paper001](https://ambientcg.com/view?id=Paper001) were visual references. Paper folds, ties and the seal are drawn locally. No third-party texture, component or illustration was incorporated.
